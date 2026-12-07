@@ -1,0 +1,207 @@
+"""What a person sees and does on the page: buttons, dialogs, the live log, the cards."""
+
+import re
+from collections.abc import Callable
+
+import pytest
+from playwright.sync_api import Dialog, Page, expect
+
+from remotebackups.config import Config
+from remotebackups.config.paused import Pauses
+from remotebackups.sync import RunOptions
+from remotebackups.truenas.service import TrueNASDetails
+from tests.fakes.web import Harness, wait_until
+
+pytestmark = pytest.mark.page
+
+# The en dash the page shows where there is no value
+NO_VALUE = "\u2013"
+
+
+def start_run(page: Page, server: str) -> None:
+    """A run in progress before the page opens, started the way a script would start it."""
+    response = page.request.post(
+        f"{server}/api/runs", data="{}", headers={"Content-Type": "application/json"}
+    )
+    assert response.status == 202, response.text()
+
+
+def accept(dialog: Dialog) -> None:
+    dialog.accept()
+
+
+def test_the_page_shows_status_remote_and_folders(page: Page, server: str) -> None:
+    page.goto(server)
+
+    expect(page.locator("h1")).to_contain_text("v2.0.0-test")
+    expect(page.locator("#state")).to_have_text("No run yet")
+    expect(page.locator("#remote-host")).to_have_text("backup@10.0.0.9")
+    expect(page.locator("#remote-ok")).to_have_text("yes")
+    expect(page.locator("#folders tbody tr")).to_have_count(2)
+    expect(page.locator("#folders tbody tr").first).to_contain_text("docs")
+
+
+def test_number_and_duration_formats(page: Page, server: str) -> None:
+    page.goto(server)
+    shown = page.evaluate(
+        "[fmtBytes(0), fmtBytes(999), fmtBytes(1234567), fmtBytes(2.5e12),"
+        " fmtDuration(5), fmtDuration(65), fmtDuration(3725), fmtDuration(null)]"
+    )
+    assert shown == ["0 B", "999 B", "1.2 MB", "2.5 TB", "5s", "1m 5s", "1h 2m", NO_VALUE]
+
+
+def test_run_starts_a_run_and_follows_its_log(page: Page, server: str, harness: Harness) -> None:
+    page.goto(server)
+    page.locator("#run").click()
+
+    expect(page.locator("#toast")).to_contain_text("started")
+    wait_until(lambda: len(harness.engine.starts) == 1, "the run to start")
+    assert harness.engine.starts[0] == RunOptions()
+    expect(page.locator("#state")).to_have_text("Running")
+    expect(page.locator("#log-title")).to_contain_text("(live)")
+    expect(page.locator("#log")).to_contain_text("started")
+    expect(page.locator("#stop")).to_be_visible()
+    expect(page.locator("#run")).to_be_disabled()
+
+
+def test_delete_asks_first_and_a_refusal_starts_nothing(
+    page: Page, server: str, harness: Harness
+) -> None:
+    page.goto(server)
+    page.locator("#opt-delete").click()
+    expect(page.locator("#opt-delete")).to_have_attribute("aria-pressed", "true")
+
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    page.locator("#run").click()
+    page.wait_for_timeout(300)
+    assert harness.engine.starts == []
+
+    page.once("dialog", accept)
+    page.locator("#run").click()
+    wait_until(lambda: len(harness.engine.starts) == 1, "the run to start")
+    assert harness.engine.starts[0].delete is True
+    # Consumed by the run: shown and locked while it is active
+    expect(page.locator("#opt-delete")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#opt-delete")).to_be_disabled()
+
+
+def test_a_dry_run_with_delete_does_not_ask(page: Page, server: str, harness: Harness) -> None:
+    page.goto(server)
+    page.locator("#opt-delete").click()
+    page.locator("#opt-dry-run").click()
+    # No dialog handler: Playwright would dismiss a confirm, and nothing would start
+    page.locator("#run").click()
+
+    wait_until(lambda: len(harness.engine.starts) == 1, "the dry run to start")
+    assert harness.engine.starts[0] == RunOptions(delete=True, dry_run=True)
+
+
+def test_stop_cancels_after_confirming(page: Page, server: str, harness: Harness) -> None:
+    start_run(page, server)
+    page.goto(server)
+    expect(page.locator("#stop")).to_be_visible()
+
+    page.once("dialog", accept)
+    page.locator("#stop").click()
+
+    wait_until(lambda: harness.engine.cancelled == ["user"], "the cancel")
+    expect(page.locator("#toast")).to_have_text("Stopping…")
+
+
+def test_the_newest_run_is_shown_and_another_one_on_click(
+    page: Page, server: str, harness: Harness
+) -> None:
+    older = harness.finished_run()
+    newest = harness.finished_run(failed=1)
+    harness.history.log_path(newest.id).write_text("the newest log\n")
+    page.goto(server)
+    page.locator("#runs-card summary").click()
+
+    expect(page.locator("#log")).to_have_text("the newest log\n")
+    expect(page.locator("#runs tbody tr")).to_have_count(2)
+    page.locator(f"#runs tr[data-id='{older.id}']").click()
+
+    expect(page.locator("#log")).to_have_text("line one\nline two\n")
+    link = page.locator("#log-title a")
+    expect(link).to_have_attribute("href", f"/api/runs/{older.id}/log/download")
+
+
+def test_a_folder_paused_from_its_row(page: Page, server: str, harness: Harness) -> None:
+    page.goto(server)
+    page.locator("#folders-card summary").click()
+    row = page.locator("#folders tbody tr").filter(has_text="docs")
+    row.get_by_role("button", name="Pause").click()
+
+    expect(row).to_contain_text("paused")
+    expect(row.get_by_role("button", name="Resume")).to_be_visible()
+    expect(page.locator("#folders-notice")).to_contain_text("1 folder paused from here")
+    assert Pauses(harness.paths.pauses_file).read().folders == frozenset({"docs"})
+
+
+def test_the_schedule_can_be_paused_and_resumed(page: Page, server: str) -> None:
+    page.goto(server)
+    button = page.locator("#schedule-pause")
+    expect(button).to_have_text("Pause schedule")
+
+    button.click()
+    expect(button).to_have_text("Resume schedule")
+    expect(page.locator("#next-run")).to_contain_text("paused")
+
+    button.click()
+    expect(button).to_have_text("Pause schedule")
+
+
+def test_check_now_shows_a_failed_login(page: Page, server: str, harness: Harness) -> None:
+    harness.remote.next_ok = False
+    harness.remote.next_message = "ssh: connect to host 10.0.0.9 port 22: Connection refused"
+    page.goto(server)
+    page.locator("#check-remote").click()
+
+    expect(page.locator("#remote-ok")).to_have_text("no")
+    expect(page.locator("#remote-message")).to_have_text(re.compile("Connection refused"))
+    assert harness.remote.probes == 1
+
+
+def test_the_truenas_card_appears_with_its_error(page: Page, server: str, harness: Harness) -> None:
+    harness.truenas.enabled = True
+    harness.truenas.detail = TrueNASDetails(
+        enabled=True, error="Failed to connect to TrueNAS: connection refused"
+    )
+    page.goto(server)
+
+    expect(page.locator("#truenas-card")).to_be_visible()
+    expect(page.locator("#truenas-error")).to_have_text(
+        "Failed to connect to TrueNAS: connection refused"
+    )
+
+
+def test_an_api_error_is_shown_in_a_red_toast(page: Page, server: str, harness: Harness) -> None:
+    start_run(page, server)
+    page.goto(server)
+    page.once("dialog", accept)
+    page.locator("#clear").click()
+
+    expect(page.locator("#toast")).to_have_text("cannot clear history while a run is active")
+    expect(page.locator("#toast")).to_have_class("bad")
+
+
+def test_values_from_the_configuration_are_shown_as_text(
+    page: Page, server: str, harness: Harness, make_config: Callable[..., Config]
+) -> None:
+    name = "<img src=x onerror=alert(1)>"
+    harness.config = make_config((name,))
+    page.goto(server)
+    page.locator("#folders-card summary").click()
+
+    expect(page.locator("#folders tbody td").first).to_have_text(name)
+    expect(page.locator("#folders img")).to_have_count(0)
+
+
+def test_a_phone_hides_the_wide_columns(page: Page, server: str) -> None:
+    page.set_viewport_size({"width": 400, "height": 800})
+    page.goto(server)
+    page.locator("#folders-card summary").click()
+    expect(page.locator("#folders th", has_text="Source")).to_be_hidden()
+
+    page.set_viewport_size({"width": 1280, "height": 800})
+    expect(page.locator("#folders th", has_text="Source")).to_be_visible()

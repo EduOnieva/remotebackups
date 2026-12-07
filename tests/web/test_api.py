@@ -5,7 +5,7 @@ from remotebackups.config import FolderConfig
 from remotebackups.sync import RunOutcome
 from remotebackups.truenas.models import AlertInfo, PoolInfo
 from remotebackups.truenas.service import TrueNASDetails
-from tests.web.conftest import Harness
+from tests.fakes.web import Harness
 
 
 async def test_status_when_idle_with_no_history(client: AsyncClient, harness: Harness) -> None:

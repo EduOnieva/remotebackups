@@ -44,6 +44,14 @@ dev = [
     "types-pyyaml==6.0.12.20261113",
     "zizmor==1.32.0",
 ]
+# Browser tests of the page (make test-page); manylinux wheels only, so never in an Alpine image
+page = [
+    "playwright==1.65.2",
+    "pytest-playwright==0.10.0",
+]
+
+[tool.uv]
+default-groups = ["dev", "page"]
 
 [build-system]
 requires = ["hatchling==1.33.0"]
@@ -110,7 +118,10 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = "-q --strict-markers --strict-config"
 filterwarnings = ["error"]
-markers = ["integration: needs the docker compose test stack"]
+markers = [
+    "integration: needs the docker compose test stack",
+    "page: drives the page in a browser (make test-page)",
+]
 
 [tool.coverage.run]
 source = ["remotebackups"]

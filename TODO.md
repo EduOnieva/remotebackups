@@ -12,4 +12,3 @@ the changelog.
 
 - Let each top card end at its own height instead of stretching to the tallest one.
   Declined for now: the aligned row looks tidier.
-- Browser tests of the UI with Playwright, in the test suite and in CI.

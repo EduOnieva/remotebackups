@@ -3,7 +3,7 @@ import asyncio
 from httpx import AsyncClient
 
 from remotebackups.sync import RunOutcome
-from tests.web.conftest import Harness
+from tests.fakes.web import Harness
 
 
 def parse_events(raw: str) -> list[tuple[str, str, str | None]]:

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- Browser tests of the page: `make test-page` drives it in headless Chromium through Playwright against the web app with a fake engine, and CI runs them in a job of their own. Playwright is a test-only dependency group; the image build now skips every group instead of only `dev`.
+
 ### Changed
 - The Installation page says to keep the SSH key outside the folders you back up, or to exclude it, since a key inside a source folder is copied to the destination by every run. The Operations page adds that the Tailscale compose file keeps the sidecar's tailnet login under `config/`, so a copy of that folder needs the same care.
 - The Operations page explains that updating the container cancels a run in progress, which an automatic updater does about once a week since the release tags are rebuilt weekly, and gives a line that waits until no run is active. The Installation page and the README point to it.

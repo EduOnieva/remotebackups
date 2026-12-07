@@ -6,7 +6,7 @@ TEST_STACK := docker compose -f compose/docker-compose.test.yml
 # image job built, sets APP_IMAGE to it and builds only the rest
 TEST_BUILD ?=
 
-.PHONY: install fmt lint type test lock-check check build run test-integration clean
+.PHONY: install fmt lint type test test-page lock-check check build run test-integration clean
 
 install:  ## Create the virtualenv from the lock file
 	$(UV) sync --frozen
@@ -29,6 +29,11 @@ type:  ## Strict type check
 
 test:  ## Unit and web tests with the coverage gate
 	$(UV) run pytest --cov --cov-report=term-missing
+
+# Chromium is downloaded once into Playwright's own cache; --with-deps (CI) adds its libraries
+test-page:  ## The page in a headless browser, against the app with a fake engine
+	$(UV) run playwright install chromium
+	$(UV) run pytest tests/page
 
 lock-check:  ## Fail if pyproject.toml and uv.lock disagree
 	$(UV) lock --check
