@@ -85,6 +85,8 @@ class StatusResponse(BaseModel):
     schedule_paused: bool
     remote: RemoteInfo
     truenas_enabled: bool
+    # A notify.url is set, so the page offers a test message
+    notify: bool
     dark_theme: bool
     locale: str | None
     clock: str

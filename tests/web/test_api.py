@@ -3,7 +3,8 @@ from httpx import AsyncClient
 from pydantic import SecretStr
 
 from remotebackups.config import ConfigError, FolderConfig
-from remotebackups.config.schema import Ownership, RsyncConfig
+from remotebackups.config.schema import NotifyConfig, Ownership, RsyncConfig
+from remotebackups.notify import NotifyError
 from remotebackups.sync import RunOutcome
 from remotebackups.truenas.models import AlertInfo, PoolInfo
 from remotebackups.truenas.service import TrueNASDetails
@@ -475,3 +476,33 @@ async def test_each_folder_reports_its_ownership_mode(
     )
     folders = (await client.get("/api/folders")).json()
     assert [f["ownership"] for f in folders] == ["fake-super", "preserve"]
+
+
+async def test_a_test_message_is_sent_on_request(client: AsyncClient, harness: Harness) -> None:
+    response = await client.post("/api/notify/test")
+    assert response.status_code == 204
+    assert harness.notifications == 1
+
+
+async def test_a_test_message_that_fails_says_why(client: AsyncClient, harness: Harness) -> None:
+    harness.config = harness.config.model_copy(
+        update={"notify": NotifyConfig(url=SecretStr("https://ntfy.example/backups"))}
+    )
+    harness.notify_error = NotifyError("the message was not delivered: HTTP Error 404: Not Found")
+    response = await client.post("/api/notify/test")
+    assert response.status_code == 502
+    assert response.json()["detail"] == "the message was not delivered: HTTP Error 404: Not Found"
+
+    harness.config = harness.config.model_copy(update={"notify": NotifyConfig()})
+    harness.notify_error = NotifyError("notify.url is not set")
+    assert (await client.post("/api/notify/test")).status_code == 400
+
+
+async def test_the_status_says_whether_messages_are_set_up(
+    client: AsyncClient, harness: Harness
+) -> None:
+    assert (await client.get("/api/status")).json()["notify"] is False
+    harness.config = harness.config.model_copy(
+        update={"notify": NotifyConfig(url=SecretStr("https://ntfy.example/backups"))}
+    )
+    assert (await client.get("/api/status")).json()["notify"] is True

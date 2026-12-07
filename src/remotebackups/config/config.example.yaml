@@ -51,6 +51,13 @@ truenas:
   pool_aliases: {}            # rename pools in the response, e.g. {tank: disk-0} (TRUENAS_POOL_ALIASES=tank:disk-0)
   cache_seconds: 30
 
+# A message to a webhook when a backup fails or ends with errors, when the destination stays
+# unreachable, and when either is fine again. See the wiki's Operations page for receivers.
+notify:
+  # url: null                 # NOTIFY_URL; prefer the environment or FILE__NOTIFY_URL
+  name: remotebackups         # NOTIFY_NAME: this instance's name in the messages
+  unreachable_after: 3        # failed login checks in a row, five minutes apart, before a message
+
 ui:
   dark_theme: true            # UI_DARK_THEME
   # locale: es-ES             # UI_LOCALE: date format in the UI; default is the browser's locale

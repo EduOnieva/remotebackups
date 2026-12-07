@@ -17,6 +17,7 @@ from remotebackups.clock import Clock, SystemClock
 from remotebackups.config import Config, ConfigError, EnvSettings, load_config
 from remotebackups.config.loader import ensure_config_files
 from remotebackups.config.paused import Pauses
+from remotebackups.notify import Notifier
 from remotebackups.paths import ConfigPaths
 from remotebackups.scheduler import CronScheduler
 from remotebackups.sync import RunHistory, SshSetup, SshSetupError, SyncEngine, try_run_lock
@@ -71,6 +72,7 @@ class Application:
         self.engine: SyncEngine | None = None
         self.scheduler: CronScheduler | None = None
         self.truenas: TrueNASService | None = None
+        self.notifier = Notifier(self.load_config, PROBE_INTERVAL_SECONDS)
 
     def load_config(self) -> Config:
         return load_config(self.paths, self.env)
@@ -121,7 +123,13 @@ class Application:
             with lock:
                 self.history.reconcile_unfinished()
         self.history.prune(config.history.keep_days)
-        self.engine = SyncEngine(self.load_config, self.paths, self.history, self.clock)
+        self.engine = SyncEngine(
+            self.load_config,
+            self.paths,
+            self.history,
+            self.clock,
+            on_finished=self.notifier.run_finished,
+        )
         self.scheduler = CronScheduler(self.load_config, self.tz, self.engine, self.clock)
         self.truenas = TrueNASService(self.load_config, self.clock)
         self.scheduler.start()
@@ -169,6 +177,7 @@ class Application:
     def _record_probe(self, ok: bool, message: str) -> RemoteStatus:
         previous = self.remote_status
         self.remote_status = RemoteStatus(ok, message, self.clock.now())
+        self.notifier.remote_checked(ok)
         if ok and previous.ok is False:
             logger.info("Remote host reachable again")
         elif not ok and previous.message != message:
@@ -189,6 +198,7 @@ class Application:
             scheduler_alive=lambda: scheduler.alive,
             remote_status=lambda: self.remote_status,
             probe_remote=self.probe_remote,
+            send_test_notification=self.notifier.send_test,
             pauses=Pauses(self.paths.pauses_file),
             config_dir=self.paths.config_dir,
             version=__version__,
@@ -249,4 +259,6 @@ class Application:
         if self._server is not None and self._serve_task is not None:
             self._server.should_exit = True
             await self._serve_task
+        # A cancelled run's message may still be on its way
+        await self.notifier.drain()
         logger.info("remotebackups stopped (%s)", self._shutdown_reason)

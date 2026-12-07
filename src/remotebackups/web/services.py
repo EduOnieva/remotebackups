@@ -57,6 +57,8 @@ class Services:
     scheduler_alive: Callable[[], bool]
     remote_status: Callable[[], RemoteStatusLike]
     probe_remote: Callable[[], Awaitable[RemoteStatusLike]]
+    # Raises NotifyError with a sentence when the message does not go out
+    send_test_notification: Callable[[], Awaitable[None]]
     pauses: Pauses
     # Where custom.css and custom.js are looked up on every page load
     config_dir: Path

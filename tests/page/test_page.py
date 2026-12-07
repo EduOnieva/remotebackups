@@ -5,10 +5,11 @@ from collections.abc import Callable
 
 import pytest
 from playwright.sync_api import Dialog, Page, expect
+from pydantic import SecretStr
 
 from remotebackups.config import Config, ConfigError
 from remotebackups.config.paused import Pauses
-from remotebackups.config.schema import Ownership
+from remotebackups.config.schema import NotifyConfig, Ownership
 from remotebackups.sync import RunOptions
 from remotebackups.truenas.service import TrueNASDetails
 from tests.fakes.web import Harness, wait_until
@@ -186,6 +187,20 @@ def test_a_reachable_remote_with_a_note_shows_it(page: Page, server: str, harnes
     expect(page.locator("#remote-message")).to_have_text(
         "login works; the key is limited to rsync by rrsync"
     )
+
+
+def test_a_test_message_from_the_remote_card(page: Page, server: str, harness: Harness) -> None:
+    page.goto(server)
+    expect(page.locator("#notify-test")).to_be_hidden()
+
+    harness.config = harness.config.model_copy(
+        update={"notify": NotifyConfig(url=SecretStr("https://ntfy.example/backups"))}
+    )
+    page.reload()
+    page.locator("#notify-test").click()
+
+    expect(page.locator("#toast")).to_have_text("Test message sent")
+    assert harness.notifications == 1
 
 
 def test_the_truenas_card_appears_with_its_error(page: Page, server: str, harness: Harness) -> None:

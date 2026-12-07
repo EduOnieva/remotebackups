@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import os
 import signal
@@ -19,6 +20,7 @@ from remotebackups.paths import ConfigPaths
 from remotebackups.scheduler import CronScheduler
 from remotebackups.sync import RunOptions, RunOutcome, RunTrigger, try_run_lock
 from tests.fakes.control import FakeBinaries
+from tests.fakes.webhook import Receiver
 
 pytestmark = pytest.mark.usefixtures("fake_bin", "ssh_key")
 
@@ -186,6 +188,33 @@ async def test_a_run_of_a_live_run_once_is_not_closed_at_startup(
     assert app.history is not None
     record = app.history.get("20260101T000000Z-live")
     assert record is not None and record.outcome is RunOutcome.RUNNING
+
+
+async def test_a_failed_run_of_the_service_reaches_the_webhook(
+    configured: Path, paths: ConfigPaths, fake_bin: FakeBinaries, receiver: str
+) -> None:
+    fake_bin.configure(rsync_mode="exit:23")
+    config = paths.config_file.read_text()
+    paths.config_file.write_text(config + f"notify:\n  url: {receiver}/hook\n  name: server-a\n")
+    app = Application(EnvSettings(), paths)
+    task = asyncio.create_task(app.run())
+    await wait_for(lambda: app.engine is not None)
+    assert app.engine is not None
+
+    await app.engine.start(RunTrigger.MANUAL, RunOptions())
+    await app.engine.wait()
+    await wait_for(lambda: len(Receiver.received) == 1)
+    app.request_shutdown("test")
+    await task
+
+    path, _, raw = Receiver.received[0]
+    body = json.loads(raw)
+    assert path == "/hook"
+    assert (body["title"], body["event"], body["outcome"]) == (
+        "server-a: Backup failed",
+        "run_problem",
+        "failed",
+    )
 
 
 async def test_probe_crash_is_a_failed_check_not_a_dead_loop(

@@ -9,6 +9,7 @@ from remotebackups.config.schema import Config, FolderConfig, RemoteConfig
 from remotebackups.paths import ConfigPaths
 from tests.fakes.clock import FakeClock
 from tests.fakes.control import FakeBinaries
+from tests.fakes.webhook import serve_receiver
 
 FAKE_BIN = Path(__file__).parent / "fakes" / "bin"
 
@@ -37,6 +38,8 @@ ENV_VARS = (
     "TRUENAS_VERIFY_TLS",
     "TRUENAS_POOL_ALIASES",
     "HISTORY_KEEP_DAYS",
+    "NOTIFY_URL",
+    "NOTIFY_NAME",
     "UI_DARK_THEME",
     "UI_LOCALE",
     "UI_CLOCK",
@@ -119,3 +122,11 @@ def make_config(tmp_path: Path) -> Callable[..., Config]:
         return Config.model_validate(values)
 
     return _make
+
+
+@pytest.fixture
+def receiver(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    """A local webhook receiver's base URL; a proxy variable of the shell must not catch it."""
+    monkeypatch.setenv("no_proxy", "127.0.0.1")
+    with serve_receiver() as url:
+        yield url

@@ -72,6 +72,50 @@ docker compose up -d
 The image is downloaded first, so only seconds pass between the check and the restart; a
 scheduled run falls into them only when it is due at that very moment.
 
+## Messages when something needs attention
+
+With `notify.url` set (`NOTIFY_URL`, or `FILE__NOTIFY_URL` when it carries a token), the
+service posts one JSON message to it:
+
+| Event | When |
+|---|---|
+| `run_problem` | a run failed or ended with errors; dry runs included |
+| `run_recovered` | the first real run that completes after such a run |
+| `remote_unreachable` | the login check failed `notify.unreachable_after` times in a row (3: about ten minutes) |
+| `remote_recovered` | the first good check after that |
+| `test` | **Send test message** in the Remote card, shown once a URL is set |
+
+A stopped or cancelled run sends nothing; someone stopped it. Messages come from the
+service, not from `run-once`, and what was reported is forgotten at a restart.
+
+The body carries `title`, `message` and `body`, the fields the common receivers read, then
+the facts as their own keys: `event`, `instance` (`notify.name`), and for runs `run_id`,
+`outcome`, `trigger`, `dry_run`, `folders_total`, `folders_ok` and `folders_failed`. It never
+holds a path, a folder's source or destination, or a host name, since the receiver may be a
+public service.
+
+```json
+{"title": "server-a: Backup ended with errors",
+ "message": "Backup 20261207T023000Z-ab12 ended with errors: 7 of 8 folders ok, 1 failed.",
+ "body": "...the same...", "event": "run_problem", "instance": "server-a",
+ "run_id": "20261207T023000Z-ab12", "outcome": "completed_with_errors", "trigger": "scheduled",
+ "dry_run": false, "folders_total": 8, "folders_ok": 7, "folders_failed": 1}
+```
+
+The URL for common receivers:
+
+- **ntfy:** the topic URL with a template that takes the title and message from the JSON:
+  `https://ntfy.sh/<topic>?tpl=yes&t={{.title}}&m={{.message}}`.
+- **Gotify:** `https://<gotify>/message?token=<application token>`; it reads `title` and
+  `message`.
+- **Apprise API:** `http://<apprise>:8000/notify/<key>`; it reads `title` and `body`, and
+  passes the message on to whatever that key is set up for.
+- **Home Assistant:** `http://<home-assistant>:8123/api/webhook/<id>`; the automation sees
+  the body as `trigger.json`.
+
+A message that cannot be delivered is a warning in the container log; the log never shows
+the URL. Press **Send test message** after any change to see the error on the page instead.
+
 ## Logs and history
 
 The application itself logs to stderr: `docker logs remotebackups`. The compose files cap

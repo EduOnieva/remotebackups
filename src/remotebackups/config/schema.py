@@ -290,6 +290,20 @@ class TrueNASConfig(StrictModel):
         return self.enabled
 
 
+class NotifyConfig(StrictModel):
+    # The webhook; often carries the receiver's token, so a secret like the API key
+    url: SecretStr | None = None
+    name: str = "remotebackups"
+    unreachable_after: int = Field(3, ge=1)
+
+    @field_validator("url")
+    @classmethod
+    def http_url(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and not value.get_secret_value().startswith(("http://", "https://")):
+            raise ValueError("must start with http:// or https://")
+        return value
+
+
 class UIConfig(StrictModel):
     dark_theme: bool = True
     # BCP 47 tag such as "es-ES" for dates in the UI; None uses the browser's own locale
@@ -313,6 +327,7 @@ class Config(StrictModel):
     rsync: RsyncConfig = Field(default_factory=RsyncConfig)
     folders: list[FolderConfig] = Field(default_factory=list)
     truenas: TrueNASConfig = Field(default_factory=TrueNASConfig)
+    notify: NotifyConfig = Field(default_factory=NotifyConfig)
     ui: UIConfig = Field(default_factory=UIConfig)
     history: HistoryConfig = Field(default_factory=HistoryConfig)
     # Paused from the UI until restart: not file keys, so private attributes set by the loader

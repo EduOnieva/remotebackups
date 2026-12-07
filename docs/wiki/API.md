@@ -21,6 +21,7 @@ curl -X POST -H 'Content-Type: application/json' http://remotebackups:8080/api/r
 | `PUT /api/schedule` | Body `{"paused": true}` or `false`: skip scheduled runs until the container restarts. Answers `{"cron": "30 2 * * 1", "paused": true, "next_run_at": "..."}`. 400 when there is no schedule |
 | `POST /api/runs` | Start a run; body `{"delete": false, "dry_run": false, "folders": ["documents"]}`, all optional. 202 with the run id, 409 while a run is active, 400 for an unknown folder or an invalid configuration |
 | `POST /api/runs/current/cancel` | Stop the active run. 202, or 404 when none is active |
+| `POST /api/notify/test` | Send a test message to `notify.url`. 204, 400 when no URL is set, 502 with the reason when it was not delivered |
 | `POST /api/remote/check` | Probe the SSH login now; answers like the `remote` object of the status |
 | `GET /api/runs?limit=20` | Run summaries, newest first, up to 500 |
 | `GET /api/runs/{id}` | One run with its per-folder results and rsync statistics |
@@ -61,6 +62,7 @@ which answers 400 with the same text; `/healthz`, the run history and the logs k
     "ok": true, "message": "ok", "checked_at": "2026-11-01T11:44:30Z"
   },
   "truenas_enabled": true,
+  "notify": true,
   "dark_theme": true, "locale": "en-GB", "clock": "24h",
   "version": "2.9", "started_at": "2026-11-01T11:38:02Z"
 }

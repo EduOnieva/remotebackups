@@ -77,6 +77,8 @@ class EnvSettings(BaseSettings):
     truenas_verify_tls: bool | None = None
     truenas_pool_aliases: str | None = None
     history_keep_days: int | None = None
+    notify_url: SecretStr | None = None
+    notify_name: str | None = None
     ui_dark_theme: bool | None = None
     ui_locale: str | None = None
     ui_clock: str | None = None
@@ -153,6 +155,7 @@ class EnvSettings(BaseSettings):
                 ),
             },
             "history": {"keep_days": self.history_keep_days},
+            "notify": {"url": self.notify_url, "name": self.notify_name},
             "ui": {
                 "dark_theme": self.ui_dark_theme,
                 "locale": self.ui_locale,

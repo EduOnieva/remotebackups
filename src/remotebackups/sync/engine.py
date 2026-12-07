@@ -59,8 +59,10 @@ class SyncEngine:
         history: RunHistory,
         clock: Clock,
         grace_seconds: float = 10.0,
+        on_finished: Callable[[RunRecord], None] | None = None,
     ) -> None:
         self._config_provider = config_provider
+        self._on_finished = on_finished
         self._paths = paths
         self._history = history
         self._clock = clock
@@ -189,6 +191,11 @@ class SyncEngine:
             self._runner = None
             self._active = None
             self._cancel_reason = None
+            if self._on_finished is not None:
+                try:
+                    self._on_finished(record)
+                except Exception:
+                    logger.exception("Run %s: the finished-run hook crashed", record.id)
         return record
 
     async def _sync_folder(

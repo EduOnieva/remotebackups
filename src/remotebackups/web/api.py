@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 
 from remotebackups.config import ConfigError, FolderConfig
 from remotebackups.config.schema import Ownership
+from remotebackups.notify import NotifyError
 from remotebackups.sync import (
     RunAlreadyActiveError,
     RunOptions,
@@ -109,6 +110,7 @@ async def status(request: Request) -> StatusResponse:
         schedule_paused=svc.pauses.schedule(),
         remote=_remote_info(svc, svc.remote_status()),
         truenas_enabled=svc.truenas.enabled,
+        notify=config.notify.url is not None,
         dark_theme=config.ui.dark_theme,
         locale=config.ui.locale,
         clock=config.ui.clock,
@@ -122,6 +124,17 @@ async def check_remote(request: Request) -> RemoteInfo:
     """Probe the SSH login now instead of waiting for the periodic check."""
     svc = services(request)
     return _remote_info(svc, await svc.probe_remote())
+
+
+@router.post("/notify/test", status_code=204, response_class=Response, dependencies=mutating)
+async def send_test_notification(request: Request) -> Response:
+    """Send a test message to notify.url now; 502 with the reason when it does not arrive."""
+    try:
+        await services(request).send_test_notification()
+    except NotifyError as exc:
+        status = 400 if services(request).config_provider().notify.url is None else 502
+        raise HTTPException(status, str(exc)) from exc
+    return Response(status_code=204)
 
 
 @router.get("/folders", response_model=list[FolderInfo])

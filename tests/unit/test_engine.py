@@ -339,3 +339,36 @@ async def _wait_for(condition: Callable[[], bool], timeout: float = 5) -> None:
 
 def state_of(engine: SyncEngine) -> RunState:
     return engine.state
+
+
+async def test_every_finished_run_is_handed_to_the_hook(
+    paths: ConfigPaths, history: RunHistory, clock: FakeClock, make_config: Callable[..., Config]
+) -> None:
+    finished: list[RunRecord] = []
+    config = make_config()
+    engine = SyncEngine(lambda: config, paths, history, clock, on_finished=finished.append)
+
+    await engine.start(RunTrigger.MANUAL, RunOptions())
+    record = await engine.wait()
+
+    assert finished == [record]
+    assert engine.current is None, "the hook sees a closed run"
+
+
+async def test_a_crashing_hook_does_not_break_the_run(
+    paths: ConfigPaths,
+    history: RunHistory,
+    clock: FakeClock,
+    make_config: Callable[..., Config],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def boom(record: RunRecord) -> None:
+        raise RuntimeError("boom")
+
+    config = make_config()
+    engine = SyncEngine(lambda: config, paths, history, clock, on_finished=boom)
+    await engine.start(RunTrigger.MANUAL, RunOptions())
+    record = await engine.wait()
+
+    assert record is not None and record.outcome is RunOutcome.COMPLETED
+    assert "the finished-run hook crashed" in caplog.text

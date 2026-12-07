@@ -187,6 +187,7 @@ function renderStatus(s) {
   $("stop").disabled = s.state === "cancelling";
 
   renderRemote(s.remote);
+  $("notify-test").hidden = !s.notify;
   $("truenas-card").hidden = !s.truenas_enabled;
   // The page-load fetch runs before status reveals TrueNAS is on; fetch now instead of in 60 s
   if (s.truenas_enabled && !truenasLoaded) loadTrueNAS();
@@ -268,6 +269,16 @@ async function checkRemote() {
   try { renderRemote(await api("/api/remote/check", { method: "POST" })); }
   catch (e) { report(e); }
   finally { button.disabled = false; button.textContent = "Check now"; }
+}
+
+async function sendTestMessage() {
+  const button = $("notify-test");
+  button.disabled = true;
+  try {
+    await api("/api/notify/test", { method: "POST" });
+    toast("Test message sent");
+  } catch (e) { report(e); }
+  finally { button.disabled = false; }
 }
 
 async function loadStatus() {
@@ -668,6 +679,7 @@ $("opt-delete").onclick = () => setFlag("delete", !runFlags.delete);
 $("opt-dry-run").onclick = () => setFlag("dry_run", !runFlags.dry_run);
 $("stop").onclick = stopRun;
 $("check-remote").onclick = checkRemote;
+$("notify-test").onclick = sendTestMessage;
 $("schedule-pause").onclick = () => setSchedulePaused(!schedulePaused);
 $("log").addEventListener("scroll", onLogScroll);
 $("jump").onclick = () => { $("log").scrollTop = $("log").scrollHeight; };

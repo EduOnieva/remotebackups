@@ -41,7 +41,10 @@
       <article class="card">
         <div class="card-head">
           <h2>Remote</h2>
-          <button id="check-remote" class="ghost small">Check now</button>
+          <span>
+            <button id="notify-test" class="ghost small" hidden title="Send a test message to notify.url">Send test message</button>
+            <button id="check-remote" class="ghost small">Check now</button>
+          </span>
         </div>
         <p class="big" id="remote-host">{{ remote }}</p>
         <p class="muted small" id="remote-details"></p>

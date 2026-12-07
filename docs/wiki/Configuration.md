@@ -43,6 +43,8 @@ docker exec remotebackups remotebackups print-config --redact  # the effective r
 | `UI_DARK_THEME` | `true` | Dark or light theme |
 | `UI_LOCALE` | browser's | Date format in the UI as a BCP 47 tag, `es-ES`, `en-GB`, `de` |
 | `UI_CLOCK` | `24h` | `24h` or `12h` |
+| `NOTIFY_URL` | | The webhook that gets a message when a backup needs attention; pass it as `FILE__NOTIFY_URL` when it carries a token. See [[Operations]] |
+| `NOTIFY_NAME` | `remotebackups` | This instance's name at the start of each message |
 | `WEB_HOST` | every address | The one address the UI listens on, such as a tailnet IP or `127.0.0.1`; for a shared network namespace, see [[Networking]] |
 | `WEB_PORT` | `8080` | Only needed when another service in the same network namespace uses 8080, as with a Tailscale sidecar and Serve |
 | `TZ` | `Etc/UTC` | The schedule and every timestamp in logs |
@@ -100,6 +102,11 @@ truenas:
   verify_tls: false           # TRUENAS_VERIFY_TLS
   pool_aliases: {}            # TRUENAS_POOL_ALIASES
   cache_seconds: 30           # how long an answer from the NAS is reused
+
+notify:
+  url: null                   # NOTIFY_URL; prefer FILE__NOTIFY_URL in the environment
+  name: remotebackups         # NOTIFY_NAME: the instance's name in the messages
+  unreachable_after: 3        # failed checks in a row, five minutes apart, before a message
 
 ui:
   dark_theme: true            # UI_DARK_THEME
@@ -225,6 +232,14 @@ the web UI of the NAS is not on the SSH address, and add `:port` when it is not 
 `pool_aliases` renames pools in the card and in `/api/pool_status`, so a dashboard keeps a
 stable key when a pool is rebuilt under another name. `cache_seconds` may be `0`, which asks
 the NAS on every request.
+
+### notify
+
+With `url` set, the service posts a message when a backup needs attention and again when it
+is fine; [[Operations]] lists the events and how common receivers take them. `url` must
+start with `http://` or `https://`, and is a secret like the API key: it often carries the
+receiver's token. `unreachable_after` is how many failed checks of the login in a row make a
+message; the check runs every five minutes.
 
 ### ui and history
 

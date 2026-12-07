@@ -7,6 +7,7 @@ from datetime import datetime
 
 from remotebackups.config import Config, ConfigError
 from remotebackups.config.paused import Pauses
+from remotebackups.notify import NotifyError
 from remotebackups.paths import ConfigPaths
 from remotebackups.sync import (
     FolderResult,
@@ -119,6 +120,14 @@ class Harness:
     finished: list[RunRecord] = field(default_factory=list)
     # Set to make every read of the configuration fail, as an invalid config.yaml does
     config_error: ConfigError | None = None
+    # Test messages asked for, and what the next one does: None delivers it
+    notifications: int = 0
+    notify_error: NotifyError | None = None
+
+    async def send_test_notification(self) -> None:
+        self.notifications += 1
+        if self.notify_error is not None:
+            raise self.notify_error
 
     def read_config(self) -> Config:
         if self.config_error is not None:
@@ -166,6 +175,7 @@ def make_services(harness: Harness) -> Services:
         scheduler_alive=lambda: harness.scheduler_alive,
         remote_status=lambda: harness.remote,
         probe_remote=harness.remote.probe,
+        send_test_notification=harness.send_test_notification,
         pauses=Pauses(harness.paths.pauses_file),
         config_dir=harness.paths.config_dir,
         version="2.0.0-test",
