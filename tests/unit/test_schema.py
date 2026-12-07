@@ -72,6 +72,26 @@ class TestRsync:
         with pytest.raises(ValidationError, match="decided per run"):
             RsyncConfig(options=["-a", option])
 
+    @pytest.mark.parametrize(
+        "option",
+        [
+            "-M--delete",
+            "-vM--delete-after",
+            "-M-n",
+            "--remote-option=--dry-run",
+            "--rsync-path=rsync --delete",
+            "--rsync-path=sudo rsync --timeout=5",
+        ],
+    )
+    def test_run_level_options_for_the_destination_are_rejected(self, option: str) -> None:
+        with pytest.raises(ValidationError, match="to the destination's rsync, and is decided"):
+            RsyncConfig(extra_options=[option])
+
+    @pytest.mark.parametrize("option", ["--remove-source-files", "-M--remove-source-files"])
+    def test_removing_source_files_is_rejected(self, option: str) -> None:
+        with pytest.raises(ValidationError, match="deletes files from the source"):
+            FolderConfig(source="/data/x", destination="/mnt/x", extra_options=[option])
+
     @pytest.mark.parametrize("word", ["X", "data", "/", "-", "--"])
     def test_a_word_rsync_would_copy_as_a_path_is_rejected(self, word: str) -> None:
         with pytest.raises(ValidationError, match="is not an option and rsync would copy it"):
@@ -82,7 +102,18 @@ class TestRsync:
             RsyncConfig(extra_options=["--exclude", "cache/"])
 
     @pytest.mark.parametrize(
-        "option", ["-avz", "--exclude=cache/", "--delay-updates", "-T/tmp/n", "--info=progress2"]
+        "option",
+        [
+            "-avz",
+            "--exclude=cache/",
+            "--delay-updates",
+            "-T/tmp/n",
+            "--info=progress2",
+            "-M--fake-super",
+            "--remote-option=--fake-super",
+            "--rsync-path=sudo rsync",
+            "-e/usr/bin/ssh -n",
+        ],
     )
     def test_ordinary_options_pass(self, option: str) -> None:
         assert RsyncConfig(extra_options=[option]).extra_options == [option]

@@ -5,6 +5,7 @@ Structural rules live here; anything that needs the filesystem or the network
 (key files, reachability) is checked by the module that uses the value.
 """
 
+import shlex
 from collections.abc import Iterable
 from enum import StrEnum
 from pathlib import PurePosixPath
@@ -39,6 +40,8 @@ RUN_LEVEL_ALIASES = frozenset({"--del"})
 RUN_LEVEL_SHORT = frozenset("n")
 # Short options whose value is the rest of the word (-T/tmp), so the letters after them are no flags
 SHORT_WITH_VALUE = frozenset("B@efMT")
+# Deletes from the source: never wanted from a backup tool, whatever the run
+NEVER_OPTIONS = ("--remove-source-files", "--remove-sent-files")
 MIB = 1024 * 1024
 
 
@@ -112,13 +115,46 @@ def _check_options(options: list[str]) -> list[str]:
                 f"'{option}' is not an option and rsync would copy it as a path; "
                 "give a value in the same entry as its option, as in --bwlimit=20m"
             )
-        if (
-            option.startswith(RUN_LEVEL_OPTIONS)
-            or option.split("=", 1)[0] in RUN_LEVEL_ALIASES
-            or _short_flags(option) & RUN_LEVEL_SHORT
-        ):
-            raise ValueError(f"'{option}' is decided per run and cannot be set here")
+        problem = _refusal(option)
+        if problem is None:
+            # -M, --remote-option and --rsync-path hand options to the destination's rsync
+            for hidden in _remote_words(option):
+                inner = _refusal(hidden)
+                if inner is not None:
+                    problem = f"passes '{hidden}' to the destination's rsync, and {inner}"
+                    break
+        if problem is not None:
+            raise ValueError(f"'{option}' {problem}")
     return options
+
+
+def _refusal(option: str) -> str | None:
+    """Why this one option may not be configured, or None."""
+    if option.startswith(NEVER_OPTIONS):
+        return "deletes files from the source and is never allowed"
+    if (
+        option.startswith(RUN_LEVEL_OPTIONS)
+        or option.split("=", 1)[0] in RUN_LEVEL_ALIASES
+        or _short_flags(option) & RUN_LEVEL_SHORT
+    ):
+        return "is decided per run and cannot be set here"
+    return None
+
+
+def _remote_words(option: str) -> list[str]:
+    """The options this entry makes the destination's rsync run with, if any."""
+    if option.startswith("--remote-option="):
+        return [option.split("=", 1)[1]]
+    if option.startswith("--rsync-path="):
+        try:
+            return [w for w in shlex.split(option.split("=", 1)[1]) if w.startswith("-")]
+        except ValueError:
+            return []
+    if not option.startswith("--"):
+        for index, letter in enumerate(option[1:], start=1):
+            if letter in SHORT_WITH_VALUE:
+                return [option[index + 1 :]] if letter == "M" else []
+    return []
 
 
 def _short_flags(option: str) -> set[str]:

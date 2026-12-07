@@ -132,6 +132,10 @@ hold a run forever. Manual runs are left alone, since someone is watching them.
 decided per run and are refused here, in `extra_options` and in a folder's `extra_options`;
 the check matches the start of the flag, so `--delete-after` and `--timeout=60` are refused
 too, and so are rsync's other spellings, `--del` and `-n` (alone or in a bundle like `-avn`).
+The same goes for these options handed to the destination's rsync through `-M`,
+`--remote-option=` or `--rsync-path=`, as in `-M--delete`; other remote options such as
+`-M--fake-super` are fine. `--remove-source-files` is refused everywhere: a backup never
+deletes from its source.
 
 Every entry in these lists must be one whole option starting with `-`. rsync reads a word
 without a dash as one more source to copy into the folder's destination, so a stray `X`
