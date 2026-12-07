@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.10 - 2026-12-07
 
 ### Added
 - `WEB_HOST` chooses the one address the web UI listens on, IPv4 or IPv6; the default is still every address. With the Tailscale sidecar or `network_mode: host` there is no `ports:` line to narrow who reaches the page, and every address of the namespace answered. Docker's health check and `remotebackups healthcheck` ask that address. An address the container does not have stops the start with one sentence that names it.

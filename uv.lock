@@ -934,7 +934,7 @@ wheels = [
 
 [[package]]
 name = "remotebackups"
-version = "2.9"
+version = "2.10"
 source = { editable = "." }
 default-groups = ["dev", "page"]
 dependencies = [
