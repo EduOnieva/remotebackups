@@ -165,7 +165,8 @@ Alpine's fixes for the image's system packages arrive with a `docker compose pul
 Python or library arrives with a release. The runtime image carries no pip; the only Python
 packages in it are the application's own.
 
-Updating is `docker compose pull && docker compose up -d`. Nothing in `/config` is rewritten
+Updating is `docker compose pull && docker compose up -d`; it cancels a run in progress, so
+see [[Operations]] before you let an automatic updater do it. Nothing in `/config` is rewritten
 on upgrade: `remotebackups print-example-config` prints the current template so you can see
 new keys, and every new key has a default.
 

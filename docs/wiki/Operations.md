@@ -55,6 +55,20 @@ keeps the partially transferred file on the destination, so the next run resumes
 `docker stop` does the same: the scheduler is stopped first so nothing new starts, then the
 active run is cancelled, then the web server closes. The compose files give it 30 seconds.
 
+An update recreates the container, which is a `docker stop`: a run in progress ends as
+cancelled. The release tags are rebuilt every week, so an automatic updater recreates the
+container about once a week, at whatever time it checks. Either leave this container out of
+automatic updates, or update only while no run is active:
+
+```bash
+docker compose pull
+until docker exec remotebackups wget -qO- http://127.0.0.1:8080/api/status | grep -q '"state":"idle"'; do sleep 60; done
+docker compose up -d
+```
+
+The image is downloaded first, so only seconds pass between the check and the restart; a
+scheduled run falls into them only when it is due at that very moment.
+
 ## Logs and history
 
 The application itself logs to stderr: `docker logs remotebackups`. The compose files cap
