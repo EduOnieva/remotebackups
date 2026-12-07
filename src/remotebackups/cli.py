@@ -28,6 +28,7 @@ from remotebackups.sync import (
     RunTrigger,
     SyncEngine,
     UnknownFolderError,
+    try_run_lock,
 )
 
 EXIT_RUN_NOT_CLEAN = 1
@@ -130,7 +131,17 @@ def main(argv: Sequence[str] | None = None) -> int:
 async def _run_once(paths: ConfigPaths, env: EnvSettings, options: RunOptions) -> int:
     clock = SystemClock()
     history = RunHistory(paths.runs_dir, clock)
-    history.reconcile_unfinished()
+    lock = try_run_lock(paths.runs_dir)
+    if lock is None:
+        print(
+            "Not started: another run is active (the service's or another run-once); "
+            "nothing was recorded",
+            file=sys.stderr,
+        )
+        return EXIT_RUN_NOT_CLEAN
+    with lock:
+        history.reconcile_unfinished()
+    # The engine takes the lock again for the run; losing it in between fails that run plainly
     engine = SyncEngine(lambda: load_config(paths, env), paths, history, clock)
 
     loop = asyncio.get_running_loop()

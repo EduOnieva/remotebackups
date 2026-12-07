@@ -19,7 +19,7 @@ from remotebackups.config.loader import ensure_config_files
 from remotebackups.config.paused import Pauses
 from remotebackups.paths import ConfigPaths
 from remotebackups.scheduler import CronScheduler
-from remotebackups.sync import RunHistory, SshSetup, SshSetupError, SyncEngine
+from remotebackups.sync import RunHistory, SshSetup, SshSetupError, SyncEngine, try_run_lock
 from remotebackups.truenas import TrueNASService
 from remotebackups.web import Services, create_app
 
@@ -114,7 +114,12 @@ class Application:
         )
 
         self.history = RunHistory(self.paths.runs_dir, self.clock)
-        self.history.reconcile_unfinished()
+        lock = try_run_lock(self.paths.runs_dir)
+        if lock is None:
+            logger.info("A run-once is active; its run is not closed as aborted")
+        else:
+            with lock:
+                self.history.reconcile_unfinished()
         self.history.prune(config.history.keep_days)
         self.engine = SyncEngine(self.load_config, self.paths, self.history, self.clock)
         self.scheduler = CronScheduler(self.load_config, self.tz, self.engine, self.clock)

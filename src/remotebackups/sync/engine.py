@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 
 # Lines rsync prints before each --stats block; everything after belongs to the stats
 STATS_HEADER = "Number of files:"
+RUN_LOCK_NAME = ".lock"
 
 
 class RunAlreadyActiveError(Exception):
@@ -143,7 +144,7 @@ class SyncEngine:
                 f"delete={options.delete} dry_run={options.dry_run} folders={len(folders)}"
                 + (f" paused={paused}" if paused else ""),
             )
-            lock = self._acquire_lock(self._paths.runs_dir / ".lock")
+            lock = try_run_lock(self._paths.runs_dir)
             if lock is None:
                 raise SshSetupError("another process holds the run lock; is run-once active?")
             ssh = await asyncio.to_thread(SshSetup(self._paths, config.remote).prepare)
@@ -264,15 +265,20 @@ class SyncEngine:
             raise UnknownFolderError(unknown)
         return [by_name[name] for name in options.folders]
 
-    @staticmethod
-    def _acquire_lock(path: Path) -> IO[str] | None:
-        handle = path.open("a")
-        try:
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            handle.close()
-            return None
-        return handle
+
+def try_run_lock(runs_dir: Path) -> IO[str] | None:
+    """The lock every run holds, shared by the service and `run-once`; None when it is taken.
+
+    Closing the returned file releases it. Records still marked running may only be closed as
+    aborted while holding it: without it they can belong to a run that is alive elsewhere.
+    """
+    handle = (runs_dir / RUN_LOCK_NAME).open("a")
+    try:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        return None
+    return handle
 
 
 def _source_exists(folder: FolderConfig) -> bool:

@@ -1,10 +1,13 @@
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
 from remotebackups.cli import main
 from remotebackups.paths import ConfigPaths
+from remotebackups.sync import RunHistory, RunOutcome, RunRecord, RunTrigger, try_run_lock
+from tests.fakes.clock import FakeClock
 from tests.fakes.control import FakeBinaries
 
 pytestmark = pytest.mark.usefixtures("fake_bin", "ssh_key")
@@ -51,3 +54,30 @@ def test_run_once_dry_run(configured: Path, fake_bin: FakeBinaries, tmp_path: Pa
 def test_run_once_unknown_folder(configured: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["run-once", "--folder", "nope"]) == 2
     assert "unknown or disabled folder(s): nope" in capsys.readouterr().err
+
+
+def test_run_once_beside_an_active_run_is_refused_and_leaves_that_run_alone(
+    configured: Path, paths: ConfigPaths, clock: FakeClock, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The service's run in progress: its record says running and it holds the lock
+    history = RunHistory(paths.runs_dir, clock)
+    live = RunRecord(
+        id=history.new_run_id(),
+        trigger=RunTrigger.SCHEDULED,
+        delete=False,
+        started_at=datetime.now(UTC),
+    )
+    history.save(live)
+    history.log_path(live.id).write_text("started\n")
+    lock = try_run_lock(paths.runs_dir)
+    assert lock is not None
+    try:
+        assert main(["run-once"]) == 1
+    finally:
+        lock.close()
+
+    assert "Not started: another run is active" in capsys.readouterr().err
+    still = history.get(live.id)
+    assert still is not None and still.outcome is RunOutcome.RUNNING
+    assert history.log_path(live.id).read_text() == "started\n"
+    assert [r.id for r in history.list_runs()] == [live.id], "nothing new was recorded"

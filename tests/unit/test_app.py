@@ -17,7 +17,7 @@ from remotebackups.config import ConfigError, EnvSettings
 from remotebackups.config.paused import Pauses
 from remotebackups.paths import ConfigPaths
 from remotebackups.scheduler import CronScheduler
-from remotebackups.sync import RunOptions, RunOutcome, RunTrigger
+from remotebackups.sync import RunOptions, RunOutcome, RunTrigger, try_run_lock
 from tests.fakes.control import FakeBinaries
 
 pytestmark = pytest.mark.usefixtures("fake_bin", "ssh_key")
@@ -162,6 +162,30 @@ async def test_crashed_run_is_closed_at_startup(
     assert app.history is not None
     record = app.history.get("20260101T000000Z-dead")
     assert record is not None and record.outcome is RunOutcome.ABORTED
+
+
+async def test_a_run_of_a_live_run_once_is_not_closed_at_startup(
+    configured: Path, paths: ConfigPaths, fake_bin: FakeBinaries
+) -> None:
+    started = (datetime.now(UTC) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    (paths.runs_dir / "20260101T000000Z-live.json").write_text(
+        '{"id": "20260101T000000Z-live", "trigger": "manual", "delete": false, '
+        f'"started_at": "{started}", "outcome": "running", "folders": []}}'
+    )
+    lock = try_run_lock(paths.runs_dir)
+    assert lock is not None
+    try:
+        app = Application(EnvSettings(), paths)
+        task = asyncio.create_task(app.run())
+        await wait_for(lambda: app.history is not None)
+        app.request_shutdown("test")
+        await task
+    finally:
+        lock.close()
+
+    assert app.history is not None
+    record = app.history.get("20260101T000000Z-live")
+    assert record is not None and record.outcome is RunOutcome.RUNNING
 
 
 async def test_probe_crash_is_a_failed_check_not_a_dead_loop(

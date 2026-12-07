@@ -102,9 +102,10 @@ docker exec remotebackups remotebackups --version
 `print-config` without `--redact` prints the SSH password and the TrueNAS API key in clear;
 keep `--redact` unless you need to see them. `--folder` can be given more than once.
 
-`run-once` takes the same lock as the service, so it refuses to overlap a run started from
-the UI, and the service's scheduler refuses to overlap it. Its run is recorded and shows in
-the UI like any other. Exit codes: 1 when the run did not complete cleanly, 2 for a
+`run-once` takes the same lock as the service. Beside an active run it does not start: it
+says so, exits 1 and records nothing. A run it started is recorded and shows in the UI like
+any other, and the service's scheduler refuses to overlap it. Exit codes: 1 when the run did
+not complete cleanly or could not start beside another, 2 for a
 configuration problem, 3 when the service cannot start (the port is taken, or `/config` or
 the runtime directory cannot be written).
 

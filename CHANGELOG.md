@@ -7,6 +7,9 @@
 - The Operations page explains that updating the container cancels a run in progress, which an automatic updater does about once a week since the release tags are rebuilt weekly, and gives a line that waits until no run is active. The Installation page and the README point to it.
 - The Configuration page has a section on sources that hold snapshots, such as rsnapshot's: the newest snapshot alone, or every day with `-H` so the hard links arrive as links instead of one full copy per day. An integration test checks that they do.
 
+### Fixed
+- `run-once` started beside an active run marked that run *aborted* on disk and wrote "Run aborted" into its log while it went on. Runs still marked running are now closed as aborted only by a process that holds the run lock, at the service's start and in `run-once`; a `run-once` that finds the lock taken exits 1 without recording anything.
+
 ## 2.9 - 2026-11-14
 
 ### Changed

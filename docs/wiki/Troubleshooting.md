@@ -122,8 +122,11 @@ host path is wrong. The Folders card shows a *source missing* chip for it.
 One run at a time. Wait for it or press Stop.
 
 **`another process holds the run lock; is run-once active?`**
-A `run-once` from the CLI is in progress, or an earlier one was killed and its lock not
-released; the lock is a file lock, so a finished process always releases it.
+A `run-once` from the CLI is in progress. The lock is a file lock, so a finished or killed
+process always releases it.
+
+**`Not started: another run is active (the service's or another run-once)`**
+`run-once` found a run in progress and did nothing; wait for that run, or stop it.
 
 **`Scheduler cannot read the configuration, retrying every minute: ...`** and **`Scheduled run skipped, the configuration is invalid: ...`**
 `config.yaml` was edited into an invalid state while the container runs. The rest of the line
