@@ -140,7 +140,21 @@ rsync -av -e 'ssh -i ~/.ssh/remotebackups' backup@192.168.1.20:/mnt/tank/backup/
 ```
 
 A single file: `rsync -av -e '...' backup@host:/mnt/tank/backup/documents/taxes/2025.pdf /srv/documents/taxes/`.
-Files come back owned by whoever runs the command, since ownership was not kept on the copy.
+With the default `ownership: off`, files come back owned by whoever runs the command.
+
+A folder backed up with `ownership: fake-super` gives its owners and modes back. Run the
+command as root on the machine that gets the files, so it may set any owner, and pass the
+same two options, so the destination's rsync reads the stored attribute:
+
+```bash
+sudo rsync -av --numeric-ids -M--fake-super --dry-run -e 'ssh -i /root/.ssh/restore-key' \
+  backup@192.168.1.20:/mnt/tank/backup/config/ /restore/config/
+```
+
+Drop `--dry-run` once the list looks right. The key must be one that may read: a key limited
+with `rrsync -wo` cannot restore, and that is its point, so keep a second key or login for
+restores, and do not leave it on the server. The container cannot restore either: it may not
+change owners and its folders are mounted read-only, so a restore always runs on the host.
 
 Restoring into a different place and comparing before overwriting is the safe order; the
 backup user has no way to write to your server, so a restore is always something you do
