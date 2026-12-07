@@ -175,6 +175,36 @@ Useful per-folder options:
     excludes: ["*.xmp", "@eaDir"]
 ```
 
+### A source that holds snapshots
+
+A folder written by a snapshot tool such as rsnapshot holds one directory per day, `daily.0`
+being the newest, and a file that did not change is one file on disk with a name in every
+day. There are two ways to back it up:
+
+- **The newest snapshot only.** Point `source` at it and give the entry a `name:`, or it is
+  called `daily.0`. The destination holds one day, the newest. When the destination keeps
+  its own snapshots, such as a ZFS dataset on TrueNAS, the history is there instead.
+- **Every day.** Point `source` at the folder that holds the days and add `-H` to its
+  `extra_options`. rsync keeps the hard links, so the destination takes about as much room
+  as the source; without `-H` every day arrives as a full copy. All the days must be inside
+  that one entry, because rsync only sees links within one run, and it keeps a table of the
+  linked files in memory, which counts with millions of files.
+
+```yaml
+  - name: machine-b                           # the newest snapshot only
+    source: /data/snapshots/machine-b/daily.0
+    destination: /mnt/tank/backup/machine-b
+  - name: machine-c                           # every day, links kept
+    source: /data/snapshots/machine-c
+    destination: /mnt/tank/backup/machine-c-days
+    extra_options: ["-H"]
+```
+
+Either way, scheduled runs never delete. A day the snapshot tool has dropped, or a file gone
+from the newest snapshot, stays at the destination until a run with the `--delete` toggle.
+With every day, that is one more old day at the destination each night once the snapshot
+tool has reached its limit.
+
 ### truenas
 
 See [[Destinations]] for creating the API key. `host` defaults to `remote.host`; set it when

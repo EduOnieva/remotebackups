@@ -71,6 +71,20 @@ def test_extra_options_and_folder_excludes_follow_the_global_ones() -> None:
     assert argv.index("--info=progress2") < argv.index("--bwlimit=1m") < argv.index("-e")
 
 
+def test_hard_links_option_of_a_folder_follows_the_global_options() -> None:
+    folder = FolderConfig(source="/data/snaps", destination="/mnt/snaps", extra_options=["-H"])
+    argv = build(excludes=[], folder=folder)
+    assert argv == [
+        "rsync",
+        "-a", "-v", "-z", "--partial", "--stats",
+        "--no-owner", "--no-group",
+        "-H",
+        "-e", "ssh -F /run/remotebackups/ssh/config",
+        "/data/snaps/",
+        "backup@10.0.0.9:/mnt/snaps/",
+    ]  # fmt: skip
+
+
 def test_password_mode_wraps_in_sshpass_and_passes_the_secret_via_env() -> None:
     command = RsyncCommandBuilder(RsyncConfig(), REMOTE, SSH, "hunter2").build(FOLDER, RunOptions())
     assert command.argv[:3] == ["sshpass", "-e", "rsync"]

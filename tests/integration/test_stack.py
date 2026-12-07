@@ -145,6 +145,24 @@ def test_delete_run_removes_files_gone_from_the_source(app: httpx.Client) -> Non
     assert not (DEST / "key" / "docs" / "nested" / "deep.txt").exists()
 
 
+def test_hard_linked_snapshots_arrive_linked_with_h(app: httpx.Client) -> None:
+    snaps = SOURCE / "snaps"
+    for day in ("daily.0", "daily.1"):
+        (snaps / day).mkdir(parents=True, exist_ok=True)
+    unchanged = snaps / "daily.1" / "unchanged.txt"
+    unchanged.write_text("the same every day\n")
+    (snaps / "daily.0" / "unchanged.txt").unlink(missing_ok=True)
+    os.link(unchanged, snaps / "daily.0" / "unchanged.txt")
+    write_config(Folder("snaps", "/data/snaps", "/mnt/backup/key/snaps", ["-H"]))
+
+    record = run_and_wait(app)
+
+    assert record["outcome"] == "completed", record
+    arrived = DEST / "key" / "snaps"
+    assert (arrived / "daily.0" / "unchanged.txt").stat().st_nlink == 2
+    assert (arrived / "daily.0" / "unchanged.txt").samefile(arrived / "daily.1" / "unchanged.txt")
+
+
 def test_stop_cancels_the_run_and_a_rerun_finishes(app: httpx.Client) -> None:
     # --bwlimit is in KB/s, so 30 MiB takes about a minute: plenty of time to stop it
     write_config(Folder("big", "/data/big", "/mnt/backup/key/big", ["--bwlimit=500"]))

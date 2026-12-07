@@ -5,6 +5,7 @@
 ### Changed
 - The Installation page says to keep the SSH key outside the folders you back up, or to exclude it, since a key inside a source folder is copied to the destination by every run. The Operations page adds that the Tailscale compose file keeps the sidecar's tailnet login under `config/`, so a copy of that folder needs the same care.
 - The Operations page explains that updating the container cancels a run in progress, which an automatic updater does about once a week since the release tags are rebuilt weekly, and gives a line that waits until no run is active. The Installation page and the README point to it.
+- The Configuration page has a section on sources that hold snapshots, such as rsnapshot's: the newest snapshot alone, or every day with `-H` so the hard links arrive as links instead of one full copy per day. An integration test checks that they do.
 
 ## 2.9 - 2026-11-14
 
