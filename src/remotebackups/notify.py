@@ -9,6 +9,7 @@ the receiver may be a public service.
 import asyncio
 import json
 import logging
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from typing import Any
@@ -37,8 +38,13 @@ def post_json(url: str, body: dict[str, Any]) -> None:
         headers={"Content-Type": "application/json", "User-Agent": f"remotebackups/{__version__}"},
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=SEND_TIMEOUT_SECONDS) as response:
-        response.read()
+    try:
+        with urllib.request.urlopen(request, timeout=SEND_TIMEOUT_SECONDS) as response:
+            response.read()
+    except urllib.error.HTTPError as exc:
+        # The error carries the open response; left to the garbage collector it leaks a socket
+        exc.close()
+        raise
 
 
 class Notifier:
