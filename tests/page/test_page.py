@@ -12,7 +12,7 @@ from remotebackups.config.paused import Pauses
 from remotebackups.config.schema import NotifyConfig, Ownership
 from remotebackups.sync import RunOptions
 from remotebackups.truenas.service import TrueNASDetails
-from tests.fakes.web import Harness, wait_until
+from tests.fakes.web import WEB_TOKEN, Harness, wait_until
 
 pytestmark = pytest.mark.page
 
@@ -264,3 +264,30 @@ def test_a_phone_hides_the_wide_columns(page: Page, server: str) -> None:
 
     page.set_viewport_size({"width": 1280, "height": 800})
     expect(page.locator("#folders th", has_text="Source")).to_be_visible()
+
+
+def test_with_a_token_the_page_asks_once_and_then_streams_the_log(
+    page: Page, locked_server: str, harness: Harness
+) -> None:
+    page.goto(locked_server)
+    expect(page).to_have_url(f"{locked_server}/login")
+
+    page.locator("#token").fill("a wrong guess of a token")
+    page.get_by_role("button", name="Log in").click()
+    expect(page.locator("#login-error")).to_have_text("wrong token")
+
+    page.locator("#token").fill(WEB_TOKEN)
+    page.get_by_role("button", name="Log in").click()
+    expect(page).to_have_url(f"{locked_server}/")
+    expect(page.locator("#state")).to_have_text("No run yet")
+
+    # The live log is an EventSource, which cannot send a header: the cookie must carry it
+    page.locator("#run").click()
+    wait_until(lambda: len(harness.engine.starts) == 1, "the run to start")
+    expect(page.locator("#log")).to_contain_text("started")
+    with harness.history.log_path(harness.engine.starts_ids[0]).open("a") as log:
+        log.write("a line written while the page watches\n")
+    expect(page.locator("#log")).to_contain_text("a line written while the page watches")
+
+    page.reload()
+    expect(page.locator("#state")).to_have_text("Running")

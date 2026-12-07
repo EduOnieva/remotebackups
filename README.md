@@ -176,6 +176,7 @@ under Compose's `secrets:`.
 | `UI_LOCALE` | browser's | Date format in the UI as a BCP 47 tag, e.g. `es-ES` |
 | `UI_CLOCK` | `24h` | `24h` \| `12h`: hour format in the UI |
 | `NOTIFY_URL` | | A webhook that gets a message when a backup fails, when the destination stays unreachable, and when either is fine again; ntfy, Gotify, Apprise API, Home Assistant (wiki: Operations) |
+| `WEB_TOKEN` | | A second lock: when set, the page and every `/api` call want this token (16 characters or more); `/healthz` stays open. Prefer `FILE__WEB_TOKEN` |
 | `WEB_HOST` | every address | Only needed in a shared network namespace (the Tailscale sidecar, `network_mode: host`): the one address the UI listens on |
 | `WEB_PORT` | `8080` | Only needed when another service in the same network namespace uses 8080 |
 | `TZ` | `Etc/UTC` | Schedule and log timestamps |
@@ -263,8 +264,10 @@ The endpoints most people use:
 | `POST /api/runs/current/cancel` | Stop the active run |
 | `GET /api/pool_status` | `{"sync_errors": N, "alerts": M, "<pool>": "X TB"}` for dashboards, the v1 shape |
 
-The UI has no login. Keep it where only you can reach it: on your tailnet (the Tailscale
+The UI has no accounts. Keep it where only you can reach it: on your tailnet (the Tailscale
 compose file does exactly that), on your LAN, or behind your reverse proxy's authentication.
+`WEB_TOKEN` adds a lock on top: the page asks for it once per browser session, and scripts
+send it as `Authorization: Bearer <token>`.
 `POST`, `PUT` and `DELETE` calls must carry `Content-Type: application/json` and come from the
 page's own origin, so a page on another site cannot start or stop a run through your browser;
 from a script, add the header: `curl -X POST -H 'Content-Type: application/json' host:8080/api/runs`.

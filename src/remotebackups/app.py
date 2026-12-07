@@ -224,7 +224,10 @@ class Application:
                 "WEB_PORT and WEB_HOST select others"
             ) from exc
         config = uvicorn.Config(
-            create_app(self.services()),
+            create_app(
+                self.services(),
+                web_token=self.env.web_token.get_secret_value() if self.env.web_token else None,
+            ),
             log_config=None,
             access_log=False,
             lifespan="off",

@@ -25,6 +25,9 @@ from remotebackups.truenas.service import TrueNASDetails
 from remotebackups.web import Services
 from tests.fakes.clock import FakeClock
 
+# A WEB_TOKEN for the tests of the lock: long enough for the setting, obviously not real
+WEB_TOKEN = "correct-horse-battery-staple"
+
 
 @dataclass
 class FakeRemote:
@@ -52,6 +55,7 @@ class FakeEngine:
         self.current: RunRecord | None = None
         self.cancelled: list[str] = []
         self.starts: list[RunOptions] = []
+        self.starts_ids: list[str] = []
 
     @property
     def state(self) -> RunState:
@@ -84,6 +88,7 @@ class FakeEngine:
         self._history.save(record)
         self._history.log_path(record.id).write_text("started\n")
         self.current = record
+        self.starts_ids.append(record.id)
         return record
 
     async def cancel(self, reason: str = "user") -> RunRecord | None:

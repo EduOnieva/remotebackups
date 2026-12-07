@@ -118,3 +118,6 @@ tbody tr.selected { background: color-mix(in srgb, var(--accent) 16%, transparen
   th, td { padding: 6px 4px; }
   #toast { left: 16px; right: 16px; transform: none; max-width: none; }
 }
+.login { max-width: 360px; padding-top: 12vh; }
+.login form { display: grid; gap: 10px; }
+.login input { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: inherit; }

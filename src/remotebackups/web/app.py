@@ -7,15 +7,19 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from remotebackups.config import ConfigError
-from remotebackups.web import api, health, pages
+from remotebackups.web import api, auth, health, pages
+from remotebackups.web.auth import TokenGuard
 from remotebackups.web.services import Services
 
 STATIC_DIR = Path(__file__).parent / "static"
+TEMPLATES_DIR = Path(__file__).parent / "templates"
 # The start of every message about a broken config.yaml; the page keys its banner on it
 CONFIG_INVALID = "configuration is invalid: "
 
 
-def create_app(services: Services, *, sse_poll_seconds: float = 0.5) -> FastAPI:
+def create_app(
+    services: Services, *, sse_poll_seconds: float = 0.5, web_token: str | None = None
+) -> FastAPI:
     app = FastAPI(
         title="remotebackups",
         version=services.version,
@@ -23,9 +27,14 @@ def create_app(services: Services, *, sse_poll_seconds: float = 0.5) -> FastAPI:
         redoc_url=None,
     )
     app.state.services = services
+    app.state.web_token = web_token
+    app.state.login_page = TEMPLATES_DIR / "login.html"
+    if web_token is not None:
+        app.add_middleware(TokenGuard, token=web_token)
     app.add_exception_handler(ConfigError, config_invalid)
     app.state.sse_poll_seconds = sse_poll_seconds
     app.include_router(health.router)
+    app.include_router(auth.router)
     app.include_router(api.router)
     app.include_router(pages.router)
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

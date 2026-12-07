@@ -1,7 +1,12 @@
 # API
 
 Everything the page shows comes from a JSON API under `/api`, documented live at `/docs`
-(Swagger UI). No authentication: see [[Networking]] for where the UI belongs.
+(Swagger UI). No authentication unless `WEB_TOKEN` is set: then every call needs
+`Authorization: Bearer <token>` (see [[Networking]] for where the UI belongs, and the token):
+
+```bash
+curl -H "Authorization: Bearer $(cat /run/secrets/web_token)" http://remotebackups:8080/api/status
+```
 
 State-changing calls (`POST`, `PUT`, `DELETE`) must carry `Content-Type: application/json`,
 and from a browser must come from the page's own origin. From a script:

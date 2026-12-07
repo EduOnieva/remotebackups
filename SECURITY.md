@@ -1,8 +1,9 @@
 # Security
 
-remotebackups holds an SSH private key and starts rsync with it, and its web UI has no login.
-The README says where to keep the UI (your tailnet, your LAN or behind your proxy's
-authentication); a report that assumes the UI is on the open internet is still welcome.
+remotebackups holds an SSH private key and starts rsync with it. Its web UI has no accounts:
+it is open, or locked with one shared token (`WEB_TOKEN`). The README says where to keep the
+UI (your tailnet, your LAN or behind your proxy's authentication); a report that assumes the
+UI is on the open internet is still welcome.
 
 ## Reporting a vulnerability
 

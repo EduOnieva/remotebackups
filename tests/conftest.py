@@ -20,6 +20,7 @@ ENV_VARS = (
     "SECRETS_DIR",
     "WEB_HOST",
     "WEB_PORT",
+    "WEB_TOKEN",
     "LOG_LEVEL",
     "TZ",
     "REMOTE_HOST",

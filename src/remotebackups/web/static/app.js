@@ -37,6 +37,8 @@ const runFlags = { delete: false, dry_run: false };
 async function api(path, options = {}) {
   const response = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
   if (response.status === 204) return null;
+  // WEB_TOKEN is set and the session is gone: back to the login, which returns here
+  if (response.status === 401) { location.href = "/login"; throw new Error("login required"); }
   const json = response.headers.get("content-type")?.includes("json");
   const body = json ? await response.json() : await response.text();
   if (!response.ok) {

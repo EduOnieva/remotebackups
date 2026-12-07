@@ -19,6 +19,8 @@ from remotebackups.config.schema import HostKeyPolicy
 
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 FILE_PREFIX = "FILE__"
+# The page's lock against guessing: anything shorter is a password, not a token
+MIN_TOKEN_LENGTH = 16
 
 
 class FileEnvSource(PydanticBaseSettingsSource):
@@ -57,6 +59,8 @@ class EnvSettings(BaseSettings):
     # Every address by default, so a published port works; one address narrows who can reach it
     web_host: str = "0.0.0.0"
     web_port: int = Field(8080, ge=0, le=65535)  # 0 lets the OS pick a port
+    # Unset: no login, as before. Set: the page and the API want it (web/auth.py)
+    web_token: SecretStr | None = None
     log_level: str = "INFO"
     tz: str = "Etc/UTC"
 
@@ -102,6 +106,16 @@ class EnvSettings(BaseSettings):
             return str(ipaddress.ip_address(value.strip()))
         except ValueError as exc:
             raise ValueError("must be an IPv4 or IPv6 address, such as 127.0.0.1 or ::") from exc
+
+    @field_validator("web_token")
+    @classmethod
+    def long_enough(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value().strip()) < MIN_TOKEN_LENGTH:
+            raise ValueError(
+                f"must be at least {MIN_TOKEN_LENGTH} characters, such as the output of "
+                "`openssl rand -hex 24`"
+            )
+        return value
 
     @field_validator("log_level")
     @classmethod
