@@ -311,7 +311,7 @@ Linux host.
   branches: `latest` is `main`, which moves at releases; `2.9` pins a release and `2` its
   newest; `develop` is the `develop` branch, where changes land first. On Docker Hub
   (`eduonieva/remotebackups`) and GHCR (`ghcr.io/eduonieva/remotebackups`), for amd64 and arm64.
-  The release tags are rebuilt every Monday from the same code, so Alpine's fixes for the
+  The release tags are rebuilt every Tuesday from the same code, so Alpine's fixes for the
   image's system packages arrive with a `pull`; a newer Python or library arrives with a
   release. The image carries no pip, so the only Python packages in it are the application's
   own.

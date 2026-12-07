@@ -3,13 +3,14 @@ name: Release
 # Image tags follow the branches: `develop` tracks the develop branch, `latest` tracks main,
 # and a `vX.Y` tag publishes X.Y and X and refreshes the Docker Hub overview.
 # The weekly run rebuilds main and republishes `latest`, X.Y and X, so Alpine's package fixes
-# reach the released image without a code change; it then scans what it published.
+# reach the released image without a code change; it then scans what it published. Tuesday,
+# so an updater that takes the new image does not meet the default Monday-night backup.
 on:
   push:
     branches: [main, develop]
     tags: ["v*"]
   schedule:
-    - cron: "17 4 * * 1"
+    - cron: "17 4 * * 2"
   workflow_dispatch:
 
 # Nothing by default: the job below states what it needs
