@@ -257,6 +257,8 @@ class TrueNASConfig(StrictModel):
     enabled: bool | Literal["auto"] = "auto"
     host: str | None = None
     api_key: SecretStr | None = None
+    # The API key's user: with it the card logs in the current way, without it the older one
+    username: str | None = None
     verify_tls: bool = False
     pool_aliases: dict[str, str] = Field(default_factory=dict)
     cache_seconds: int = Field(30, ge=0)

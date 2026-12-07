@@ -35,6 +35,7 @@ docker exec remotebackups remotebackups print-config --redact  # the effective r
 | `RSYNC_EXTRA_OPTIONS` | | Extra rsync flags for every folder, split like a shell line: `--bwlimit=20m --chmod=D755,F644`. Added after `rsync.extra_options` from the file rather than replacing them, the one variable that adds instead of overriding |
 | `TRUENAS_API_KEY` | | Enables the TrueNAS card and the pool details in `/api/pool_status` |
 | `TRUENAS_HOST` | `REMOTE_HOST` | TrueNAS address when the API is not on the SSH host; may carry a port, `nas:8443` |
+| `TRUENAS_USERNAME` | | The API key's user. Set it on TrueNAS 25.04 and later: the card then logs in with `auth.login_ex`; without it, with the older method that TrueNAS removes in release 28 |
 | `TRUENAS_POOL_ALIASES` | | Rename pools in the UI and the API: `tank:disk-0,vault:disk-1` |
 | `TRUENAS_VERIFY_TLS` | `false` | Verify the TrueNAS certificate; home NAS boxes usually have a self-signed one |
 | `TRUENAS_ENABLED` | `auto` | `auto` means on when an API key is set; `true` without a key is an error |
@@ -95,6 +96,7 @@ truenas:
   enabled: auto               # TRUENAS_ENABLED
   host: null                  # TRUENAS_HOST
   api_key: null               # TRUENAS_API_KEY; prefer FILE__TRUENAS_API_KEY in the environment
+  username: null              # TRUENAS_USERNAME: the API key's user, for the current login
   verify_tls: false           # TRUENAS_VERIFY_TLS
   pool_aliases: {}            # TRUENAS_POOL_ALIASES
   cache_seconds: 30           # how long an answer from the NAS is reused

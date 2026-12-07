@@ -167,6 +167,7 @@ under Compose's `secrets:`.
 | `RSYNC_EXTRA_OPTIONS` | | Extra rsync flags for every folder, e.g. `--bwlimit=20m`; added after `rsync.extra_options` from the file, not instead of them |
 | `TRUENAS_API_KEY` | | Enables the TrueNAS status card and `/api/pool_status` details |
 | `TRUENAS_HOST` | `REMOTE_HOST` | TrueNAS address when it differs from the SSH host |
+| `TRUENAS_USERNAME` | | The API key's user; on TrueNAS 25.04 and later it selects the current login method |
 | `TRUENAS_POOL_ALIASES` | | Rename pools in the response: `tank:disk-0,vault:disk-1` |
 | `TRUENAS_VERIFY_TLS` | `false` | `true` \| `false`: verify the TrueNAS certificate (home NAS boxes usually use a self-signed one) |
 | `TRUENAS_ENABLED` | `auto` | `auto` \| `true` \| `false`: `auto` means on when an API key is set |

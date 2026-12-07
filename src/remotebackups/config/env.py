@@ -73,6 +73,7 @@ class EnvSettings(BaseSettings):
     truenas_enabled: str | None = None
     truenas_api_key: SecretStr | None = None
     truenas_host: str | None = None
+    truenas_username: str | None = None
     truenas_verify_tls: bool | None = None
     truenas_pool_aliases: str | None = None
     history_keep_days: int | None = None
@@ -143,6 +144,7 @@ class EnvSettings(BaseSettings):
                 "enabled": self.truenas_enabled,
                 "api_key": self.truenas_api_key,
                 "host": self.truenas_host,
+                "username": self.truenas_username,
                 "verify_tls": self.truenas_verify_tls,
                 "pool_aliases": (
                     parse_pool_aliases(self.truenas_pool_aliases)

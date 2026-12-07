@@ -81,6 +81,7 @@ class TrueNASService:
                 truenas.api_key.get_secret_value(),
                 verify_tls=truenas.verify_tls,
                 pool_aliases=truenas.pool_aliases,
+                username=truenas.username,
             )
             status = await asyncio.to_thread(client.query)
             self._log_transition(status)

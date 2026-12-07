@@ -50,8 +50,10 @@ def test_truenas_values(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TRUENAS_API_KEY", "1-secret")
     monkeypatch.setenv("TRUENAS_POOL_ALIASES", "backup-disk-0:disk-0, backup-disk-1:disk-1")
     monkeypatch.setenv("TRUENAS_VERIFY_TLS", "true")
+    monkeypatch.setenv("TRUENAS_USERNAME", "backup")
 
     truenas = EnvSettings().config_overrides()["truenas"]
+    assert truenas["username"] == "backup"
     assert truenas["api_key"] == SecretStr("1-secret")
     assert truenas["pool_aliases"] == {"backup-disk-0": "disk-0", "backup-disk-1": "disk-1"}
     assert truenas["verify_tls"] is True

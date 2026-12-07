@@ -206,9 +206,10 @@ The NAS is off, asleep, or `TRUENAS_HOST` is not where its web UI answers. The c
 back on its own; a certificate error means `TRUENAS_VERIFY_TLS=true` with a self-signed
 certificate.
 
-**`API key rejected`**
+**`API key rejected`** or **`API key rejected for user ... (AUTH_ERR)`**
 The key is wrong or was revoked. If it came from `FILE__TRUENAS_API_KEY`, check the file
-has only the key.
+has only the key. With `TRUENAS_USERNAME` set, it must be the user that owns the key; on
+TrueNAS older than 25.04, which does not know that login, leave `TRUENAS_USERNAME` unset.
 
 **`DDP handshake rejected: ...`**
 Something answered at `wss://<TRUENAS_HOST>/websocket` but not as the TrueNAS API. Point

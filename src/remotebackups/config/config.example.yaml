@@ -46,6 +46,7 @@ truenas:
   enabled: auto               # auto: on when an API key is set | true | false (TRUENAS_ENABLED)
   # host: null                # TRUENAS_HOST; defaults to remote.host
   # api_key: null             # TRUENAS_API_KEY; prefer the environment or FILE__TRUENAS_API_KEY
+  # username: null            # TRUENAS_USERNAME: the API key's user; set it on TrueNAS 25.04 and later
   verify_tls: false           # TRUENAS_VERIFY_TLS; home NAS boxes usually have a self-signed certificate
   pool_aliases: {}            # rename pools in the response, e.g. {tank: disk-0} (TRUENAS_POOL_ALIASES=tank:disk-0)
   cache_seconds: 30

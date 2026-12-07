@@ -55,9 +55,11 @@ class TrueNASClient:
         verify_tls: bool = False,
         pool_aliases: Mapping[str, str] | None = None,
         timeout_seconds: float = 30,
+        username: str | None = None,
     ) -> None:
         self._host = host
         self._api_key = api_key
+        self._username = username
         self._verify_tls = verify_tls
         self._aliases = dict(pool_aliases or {})
         self._timeout = timeout_seconds
@@ -82,8 +84,7 @@ class TrueNASClient:
             handshake = json.loads(ws.recv())
             if handshake.get("msg") != "connected":
                 raise RuntimeError(f"DDP handshake rejected: {handshake.get('msg')}")
-            if not self._call(ws, "auth.login_with_api_key", [self._api_key]):
-                raise RuntimeError("API key rejected")
+            self._login(ws)
             alerts = self._call(ws, "alert.list") or []
             pools = self._call(ws, "pool.query") or []
             datasets = (
@@ -117,6 +118,22 @@ class TrueNASClient:
                 f"{round(pool.available / TB, 2)} TB" if pool.available is not None else "unknown"
             )
         return PoolStatus(result, tuple(a.text for a in parsed_alerts), parsed_pools, parsed_alerts)
+
+    def _login(self, ws: Any) -> None:
+        """auth.login_ex when the key's user is known (TrueNAS 25.04 and later), else the older
+        auth.login_with_api_key, which TrueNAS marks for removal in release 28."""
+        if self._username is None:
+            if not self._call(ws, "auth.login_with_api_key", [self._api_key]):
+                raise RuntimeError("API key rejected")
+            return
+        answer = self._call(
+            ws,
+            "auth.login_ex",
+            [{"mechanism": "API_KEY_PLAIN", "username": self._username, "api_key": self._api_key}],
+        )
+        outcome = answer.get("response_type") if isinstance(answer, dict) else None
+        if outcome != "SUCCESS":
+            raise RuntimeError(f"API key rejected for user {self._username} ({outcome})")
 
     def _call(self, ws: Any, method: str, params: list[Any] | None = None) -> Any:
         """One DDP method call; unrelated traffic (events, pongs, other ids) is skipped."""

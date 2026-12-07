@@ -61,7 +61,10 @@ folders:
 
 5. **The TrueNAS card** needs an API key. Create one for the same or any user (*Credentials →
    Users → the user → API Keys* on current releases, the user menu's *API Keys* on older
-   ones), and pass it as `FILE__TRUENAS_API_KEY` as shown in [[Installation]]. The card then
+   ones), and pass it as `FILE__TRUENAS_API_KEY` as shown in [[Installation]]. On TrueNAS
+   25.04 and later also set `TRUENAS_USERNAME` to the user that owns the key: the card then
+   logs in with `auth.login_ex`, the method TrueNAS keeps, instead of
+   `auth.login_with_api_key`, which it plans to remove in release 28. The card then
    shows each pool's usage, health and last scrub plus the current alerts, and
    `/api/pool_status` carries the space left per pool for dashboards: the root dataset's
    `available`, in decimal TB (ZFS's own `T` is TiB, so `zfs list` shows smaller numbers). The NAS is asked at

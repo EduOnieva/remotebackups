@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pytest
 
 from remotebackups.config import Config
-from remotebackups.truenas.client import PoolStatus
+from remotebackups.truenas.client import PoolStatus, TrueNASClient
 from remotebackups.truenas.models import AlertInfo, PoolInfo
 from remotebackups.truenas.service import DISABLED, TrueNASService
 from tests.fakes.clock import FakeClock
@@ -182,3 +182,14 @@ async def test_details_when_disabled_and_when_unreachable(
     assert details.enabled is True
     assert details.error == "Failed to connect to TrueNAS: unreachable"
     assert details.pools == []
+
+
+async def test_the_keys_user_reaches_the_client(
+    clock: FakeClock, make_config: Callable[..., Config]
+) -> None:
+    config = make_config(truenas={"api_key": "1-abc", "username": "backup"})
+    with patch.object(
+        TrueNASClient, "query", autospec=True, return_value=PoolStatus({"alerts": 0})
+    ) as query:
+        await service(config, clock).pool_status()
+    assert query.call_args.args[0]._username == "backup"

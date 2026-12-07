@@ -4,6 +4,7 @@
 
 ### Added
 - `WEB_HOST` chooses the one address the web UI listens on, IPv4 or IPv6; the default is still every address. With the Tailscale sidecar or `network_mode: host` there is no `ports:` line to narrow who reaches the page, and every address of the namespace answered. Docker's health check and `remotebackups healthcheck` ask that address. An address the container does not have stops the start with one sentence that names it.
+- `truenas.username` (`TRUENAS_USERNAME`): the API key's user. When it is set, the TrueNAS card logs in with `auth.login_ex`, available since TrueNAS 25.04; without it, with `auth.login_with_api_key` as before, which TrueNAS marks for removal in release 28.
 - `rsync.ownership: off | preserve | fake-super`, and the same key per folder. `fake-super` keeps owners, groups and full modes with a destination user that is not root: the destination's rsync stores them in an extended attribute (`--numeric-ids -M--fake-super`), and a restore with `--fake-super` hands them back. The Folders card shows a folder's mode when it is not `off`. `preserve_ownership: true` and `false` still work and mean `preserve` and `off`. The Destinations page has the recipe, and an integration test checks the stored owners.
 - Browser tests of the page: `make test-page` drives it in headless Chromium through Playwright against the web app with a fake engine, and CI runs them in a job of their own. Playwright is a test-only dependency group; the image build now skips every group instead of only `dev`.
 

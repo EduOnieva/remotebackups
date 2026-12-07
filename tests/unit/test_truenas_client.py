@@ -239,3 +239,34 @@ def test_alerts_are_sorted_most_urgent_first() -> None:
     assert [a.level for a in full.alerts] == ["CRITICAL", "WARNING", "INFO"]
     assert full.alerts[1].since == datetime(2026, 10, 29, 10, 0, tzinfo=UTC)
     assert full.result == {"alerts": 3}
+
+
+def test_with_a_username_the_current_login_is_used() -> None:
+    ws = FakeWebSocket(
+        [
+            CONNECTED,
+            result_for_last_request({"response_type": "SUCCESS", "authenticator": "LEVEL_1"}),
+            result_for_last_request([]),
+            result_for_last_request([]),
+        ]
+    )
+    with patch("remotebackups.truenas.client.create_connection", return_value=ws):
+        status = client(username="backup").get_pool_status()
+
+    assert status == {"alerts": 0}
+    login = ws.sent[1]
+    assert login["method"] == "auth.login_ex"
+    assert login["params"] == [
+        {"mechanism": "API_KEY_PLAIN", "username": "backup", "api_key": "1-testtoken"}
+    ]
+
+
+def test_a_refused_current_login_names_the_user_and_the_answer() -> None:
+    ws = FakeWebSocket([CONNECTED, result_for_last_request({"response_type": "AUTH_ERR"})])
+    with patch("remotebackups.truenas.client.create_connection", return_value=ws):
+        status = client(username="backup").get_pool_status()
+
+    assert status == {
+        "error": "Failed to connect to TrueNAS: API key rejected for user backup (AUTH_ERR)"
+    }
+    assert [m["method"] for m in ws.sent if m["msg"] == "method"] == ["auth.login_ex"]
