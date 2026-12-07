@@ -73,11 +73,37 @@ sudo chown backup:backup /home/backup/.ssh/authorized_keys && sudo chmod 600 /ho
 sudo install -d -o backup -g backup /srv/backup
 ```
 
-`destination: /srv/backup/documents` and so on. To restrict the key to rsync only, prefix
-the `authorized_keys` line with `command="rrsync /srv/backup",restrict ` (`rrsync` ships
-with rsync) and use destinations relative to that root. **Check now** logs in and runs
-`true`; `rrsync` older than 3.4.1 refuses that command after the login, and the Remote card
-then says "login works; the key is limited to rsync by rrsync" instead of a failure.
+`destination: /srv/backup/documents` and so on. To limit what the key can do, see the next
+section.
+
+## Limiting the key with rrsync
+
+`rrsync`, which ships with rsync, makes a key good for rsync into one folder and nothing
+else: no shell, no other path. Put it in front of the key's line in `authorized_keys`:
+
+```
+command="rrsync -wo /srv/backup/machine-a",restrict ssh-ed25519 AAAA... machine-a
+```
+
+- **`-wo`, write only:** the key can send but never read back, so a stolen key cannot copy
+  the backup out. A restore then needs another key or login; see [[Operations]].
+- **`-no-del`:** add it when the destination must never lose a file. A run with the
+  `--delete` toggle then fails with "option --delete has been disabled on this server"
+  instead of deleting; without it, `-wo` still lets `--delete` remove files.
+- **What `destination:` means:** a leading slash is the limited folder's top, so
+  `destination: /config` lands in `/srv/backup/machine-a/config`. Paths with `..` are
+  refused.
+- **Several machines, one account:** give each sending machine its own key line, each with
+  its own folder, so none can write into another's backup.
+
+**Check now** logs in and runs `true`. `rrsync` older than 3.4.1 refuses that command after
+the login; the Remote card then says "login works; the key is limited to rsync by rrsync"
+instead of a failure.
+
+Mind the destination's rsync version. rsync 3.5.0 (August 2026) hardened `rrsync` after
+CVE-2026-53783, and 3.5.2 (November 2026) fixed "uploads through `rrsync` when the
+destination file already exists": with 3.5.0 or 3.5.1 on the destination, a run can fail for
+every file that is already there, that is, on every run after the first.
 
 ## A second server at a friend's place
 

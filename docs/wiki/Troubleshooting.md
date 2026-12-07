@@ -98,6 +98,10 @@ usual causes: `preserve_ownership: true` with a destination user that is not roo
 file "fails" at the ownership step), and files the container cannot read. The run is marked
 *completed with errors*, or *failed* when every folder failed; everything else was copied.
 
+**Runs through `rrsync` fail for files that already exist at the destination**
+Check the destination's rsync version: 3.5.0 and 3.5.1 have this bug in `rrsync`, and 3.5.2
+fixes it. See [[Destinations]].
+
 **`rsync exit 255: ssh could not connect or authenticate`**
 The same causes as a red Remote card; the ssh message is in the log just above. The Remote
 card and **Check now** show it in one line.
