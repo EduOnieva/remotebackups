@@ -29,6 +29,7 @@ src/remotebackups/
   cli.py          --version, run, check-config, print-config, print-example-config, run-once, healthcheck
   scheduler.py    the cron loop; re-reads the expression every minute, skips when paused
   clock.py        time as a dependency, so tests never sleep
+  notify.py       the webhook messages: which runs and checks deserve one, sent off the loop
   logging_setup.py
                   logging to stderr; uvicorn's access log kept to warnings
   paths.py        where files live: /config, the runtime dir, /run/secrets
@@ -39,8 +40,9 @@ src/remotebackups/
                   log.py (the per-run log with its cap), stats.py (--stats parsing), exit_codes.py
   truenas/        client.py (the DDP WebSocket call, blocking), service.py (cache, de-duplicated warnings),
                   models.py (pools and alerts as the UI shows them)
-  web/            app.py, api.py, health.py, pages.py, sse.py, schemas.py, services.py (the protocols
-                  the web layer needs), static/ (app.js, app.css, favicon.svg), templates/index.html
+  web/            app.py, api.py, auth.py (the optional WEB_TOKEN), health.py, pages.py, sse.py,
+                  schemas.py, services.py (the protocols the web layer needs), static/ (app.js,
+                  login.js, app.css, favicon.svg), templates/ (index.html, login.html)
 tests/
   unit/           one module per source module; fake rsync, ssh, ssh-keygen and sshpass binaries in tests/fakes/bin,
                   FakeClock, the control file and the web layer's fakes in tests/fakes
