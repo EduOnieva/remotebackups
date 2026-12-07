@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stand-in for ssh used by the connection probe.
 
-FAKE_SSH_MODE: ok (default) | hostkey | refused | hang
+FAKE_SSH_MODE: ok (default) | hostkey | refused | rrsync | rrsync-perl | hang
 FAKE_SSH_ARGS_FILE: append this invocation's argv as a JSON line
 """
 
@@ -40,6 +40,13 @@ def main() -> int:
     if mode == "hostkey":
         print(HOSTKEY_WARNING, file=sys.stderr)
         return 255
+    if mode == "rrsync":
+        # The forced command of a key limited by rrsync 3.2.7 to 3.3.0, answering `true`
+        print("/usr/bin/rrsync error: SSH_ORIGINAL_COMMAND does not run rsync", file=sys.stderr)
+        return 1
+    if mode == "rrsync-perl":
+        print("/usr/bin/rrsync: SSH_ORIGINAL_COMMAND='true' is not rsync", file=sys.stderr)
+        return 1
     if mode == "refused":
         print("ssh: connect to host 10.0.0.9 port 22: Connection refused", file=sys.stderr)
         return 255

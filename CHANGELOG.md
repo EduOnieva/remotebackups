@@ -12,6 +12,8 @@
 - The Configuration page has a section on sources that hold snapshots, such as rsnapshot's: the newest snapshot alone, or every day with `-H` so the hard links arrive as links instead of one full copy per day. An integration test checks that they do.
 
 ### Fixed
+- **Check now**, and the check every five minutes, said "not reachable" for a key limited by `rrsync` older than 3.4.1, which refuses the check's `true` command although runs work. Such a refusal after a good login now counts as reachable, and the Remote card says "login works; the key is limited to rsync by rrsync". The card also shows a message on success when there is one.
+- With a key mounted but no `remote.host` or `remote.user`, the check ran ssh against `None@None`. It now says which of the two is not set.
 - `run-once` started beside an active run marked that run *aborted* on disk and wrote "Run aborted" into its log while it went on. Runs still marked running are now closed as aborted only by a process that holds the run lock, at the service's start and in `run-once`; a `run-once` that finds the lock taken exits 1 without recording anything.
 - A run with `--delete` emptied the backup of a folder whose source directory was empty, which is what a bind mount whose host path is gone looks like. Such a folder now fails with "source directory is empty" before rsync starts. Runs without `--delete` and dry runs are unchanged. The Operations page said this case was caught; it was not.
 

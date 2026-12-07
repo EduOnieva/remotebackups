@@ -6,7 +6,13 @@ import pytest
 
 from remotebackups.config.schema import RemoteConfig
 from remotebackups.paths import ConfigPaths
-from remotebackups.sync.ssh import SshSetup, SshSetupError, explain_ssh_failure, minimal_env
+from remotebackups.sync.ssh import (
+    ProbeResult,
+    SshSetup,
+    SshSetupError,
+    explain_ssh_failure,
+    minimal_env,
+)
 from tests.fakes.control import FakeBinaries
 
 
@@ -143,6 +149,28 @@ class TestProbe:
         assert result.ok
         argv = json.loads(args_file.read_text().splitlines()[0])
         assert argv[1:] == ["-F", str(paths.runtime_ssh_dir / "config"), "backup@10.0.0.9", "true"]
+
+    @pytest.mark.parametrize("mode", ["rrsync", "rrsync-perl"])
+    async def test_a_key_limited_by_an_older_rrsync_is_reachable(
+        self, paths: ConfigPaths, ssh_key: Path, fake_bin: FakeBinaries, mode: str
+    ) -> None:
+        fake_bin.configure(ssh_mode=mode)
+        setup = SshSetup(paths, remote())
+        result = await setup.probe(setup.prepare())
+
+        assert result.ok
+        assert result.message == "login works; the key is limited to rsync by rrsync"
+
+    async def test_without_a_host_ssh_is_not_started(
+        self, paths: ConfigPaths, ssh_key: Path, fake_bin: FakeBinaries, tmp_path: Path
+    ) -> None:
+        args_file = tmp_path / "ssh-args"
+        fake_bin.configure(ssh_args_file=str(args_file))
+        setup = SshSetup(paths, RemoteConfig())
+        result = await setup.probe(setup.prepare())
+
+        assert result == ProbeResult(False, "remote.host and remote.user not set")
+        assert not args_file.exists()
 
     async def test_changed_host_key_is_explained(
         self,

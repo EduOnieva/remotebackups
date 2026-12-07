@@ -75,7 +75,9 @@ sudo install -d -o backup -g backup /srv/backup
 
 `destination: /srv/backup/documents` and so on. To restrict the key to rsync only, prefix
 the `authorized_keys` line with `command="rrsync /srv/backup",restrict ` (`rrsync` ships
-with rsync) and use destinations relative to that root.
+with rsync) and use destinations relative to that root. **Check now** logs in and runs
+`true`; `rrsync` older than 3.4.1 refuses that command after the login, and the Remote card
+then says "login works; the key is limited to rsync by rrsync" instead of a failure.
 
 ## A second server at a friend's place
 

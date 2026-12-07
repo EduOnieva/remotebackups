@@ -224,7 +224,8 @@ function renderRemote(remote) {
   const checked = $("remote-checked");
   checked.textContent = remote.checked_at ? fmtRelative(remote.checked_at) : "–";
   checked.title = remote.checked_at ? fmtTime(remote.checked_at) : "";
-  $("remote-message").textContent = ok === false ? remote.message : "";
+  // A failure says why; a success only when it has more to say than "ok"
+  $("remote-message").textContent = ok === false || (ok && remote.message !== "ok") ? remote.message : "";
   const details = $("remote-details");
   details.textContent = "";
   const parts = [];

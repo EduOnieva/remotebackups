@@ -20,6 +20,10 @@ logger = logging.getLogger(__name__)
 HOST_KEY_CHANGED = re.compile(
     r"REMOTE HOST IDENTIFICATION HAS CHANGED|Host key verification failed"
 )
+# What rrsync before 3.4.1 answers to the probe's `true`, in its Python and its older Perl form
+RRSYNC_REFUSAL = "SSH_ORIGINAL_COMMAND"
+# ssh's own failures (network, host key, login) end with 255; any other code is the remote's
+SSH_FAILURE = 255
 
 
 class SshSetupError(Exception):
@@ -110,7 +114,14 @@ class SshSetup:
         return SshRuntime(config_path=config_path, password=self.password)
 
     async def probe(self, runtime: SshRuntime, timeout_seconds: float = 20) -> ProbeResult:
-        """Can we log in right now? Used at startup and shown in the UI, never fatal."""
+        """Can we log in right now? Used at startup and shown in the UI, never fatal.
+
+        A key limited by rrsync older than 3.4.1 refuses `true` after a good login; that counts
+        as reachable, with a message that says so.
+        """
+        missing = [key for key in ("host", "user") if getattr(self._remote, key) is None]
+        if missing:
+            return ProbeResult(False, " and ".join(f"remote.{key}" for key in missing) + " not set")
         argv = [*runtime.command, f"{self._remote.user}@{self._remote.host}", "true"]
         env = minimal_env()
         if runtime.password is not None:
@@ -139,6 +150,8 @@ class SshSetup:
         if process.returncode == 0:
             return ProbeResult(True, "ok")
         detail = stderr.decode("utf-8", "replace").strip().splitlines()
+        if process.returncode != SSH_FAILURE and any(RRSYNC_REFUSAL in line for line in detail):
+            return ProbeResult(True, "login works; the key is limited to rsync by rrsync")
         return ProbeResult(False, explain_ssh_failure(detail, self._paths.known_hosts))
 
     def _render_config(self, key: Path | None) -> str:

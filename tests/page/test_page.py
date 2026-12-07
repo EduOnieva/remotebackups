@@ -162,6 +162,18 @@ def test_check_now_shows_a_failed_login(page: Page, server: str, harness: Harnes
     assert harness.remote.probes == 1
 
 
+def test_a_reachable_remote_with_a_note_shows_it(page: Page, server: str, harness: Harness) -> None:
+    harness.remote.next_message = "login works; the key is limited to rsync by rrsync"
+    page.goto(server)
+    expect(page.locator("#remote-message")).to_have_text("")
+    page.locator("#check-remote").click()
+
+    expect(page.locator("#remote-ok")).to_have_text("yes")
+    expect(page.locator("#remote-message")).to_have_text(
+        "login works; the key is limited to rsync by rrsync"
+    )
+
+
 def test_the_truenas_card_appears_with_its_error(page: Page, server: str, harness: Harness) -> None:
     harness.truenas.enabled = True
     harness.truenas.detail = TrueNASDetails(
