@@ -45,9 +45,11 @@ An entry in an options list does not start with `-`. rsync would take it as one 
 and copy it into the folder's destination. Usually a typo (`X` for `-X`) or a value written
 as its own entry: write `--exclude=cache/` rather than `["--exclude", "cache/"]`.
 
-**`Cannot start: the web UI cannot listen on port 8080`** (exit 3)
+**`Cannot start: the web UI cannot listen on 0.0.0.0 port 8080`** (exit 3)
 Something else in the container's network namespace already uses the port, typically with
-the Tailscale sidecar. `WEB_PORT` selects another one; the healthcheck follows it.
+the Tailscale sidecar. `WEB_PORT` selects another one; the healthcheck follows it. With
+"Address not available", the address in `WEB_HOST` is not one the container has: with the
+Tailscale sidecar, use its tailnet IP, and check that the sidecar was up first.
 
 **`Cannot start: cannot write /config (Read-only file system)`** (exit 3)
 The container is read-only (`read_only: true` in the compose files) and `/config` is not a

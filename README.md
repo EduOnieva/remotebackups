@@ -174,6 +174,7 @@ under Compose's `secrets:`.
 | `UI_DARK_THEME` | `true` | `true` \| `false`: dark or light theme |
 | `UI_LOCALE` | browser's | Date format in the UI as a BCP 47 tag, e.g. `es-ES` |
 | `UI_CLOCK` | `24h` | `24h` \| `12h`: hour format in the UI |
+| `WEB_HOST` | every address | Only needed in a shared network namespace (the Tailscale sidecar, `network_mode: host`): the one address the UI listens on |
 | `WEB_PORT` | `8080` | Only needed when another service in the same network namespace uses 8080 |
 | `TZ` | `Etc/UTC` | Schedule and log timestamps |
 | `LOG_LEVEL` | `INFO` | `DEBUG` \| `INFO` \| `WARNING` \| `ERROR`: how much the application logs to stderr |

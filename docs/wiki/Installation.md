@@ -129,8 +129,9 @@ secrets:
 ```
 
 `FILE__<VAR>` works for every variable and wins over a plain `<VAR>`. The file's trailing
-newline is stripped. Two exceptions: the healthcheck reads `WEB_PORT` from the environment
-itself, and the timestamps in the logs follow the process's own `TZ`, so set those two plainly.
+newline is stripped. Three exceptions: the healthcheck reads `WEB_HOST` and `WEB_PORT` from
+the environment itself, and the timestamps in the logs follow the process's own `TZ`, so set
+those plainly.
 
 ## The container hardening
 

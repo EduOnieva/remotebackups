@@ -9,6 +9,7 @@ from remotebackups.config.env import EnvSettings, parse_pool_aliases
 def test_defaults_when_nothing_is_set() -> None:
     env = EnvSettings()
     assert env.config_dir == Path("/config")
+    assert env.web_host == "0.0.0.0"
     assert env.web_port == 8080
     assert env.log_level == "INFO"
     assert env.tz == "Etc/UTC"
@@ -96,3 +97,20 @@ def test_malformed_pool_alias_is_an_error(raw: str) -> None:
 
 def test_pool_aliases_tolerate_spaces_and_trailing_commas() -> None:
     assert parse_pool_aliases(" tank : disk-0 ,") == {"tank": "disk-0"}
+
+
+@pytest.mark.parametrize(
+    ("raw", "kept"), [("127.0.0.1", "127.0.0.1"), (" 100.64.0.9 ", "100.64.0.9"), ("::", "::")]
+)
+def test_web_host_takes_an_address(monkeypatch: pytest.MonkeyPatch, raw: str, kept: str) -> None:
+    monkeypatch.setenv("WEB_HOST", raw)
+    assert EnvSettings().web_host == kept
+
+
+@pytest.mark.parametrize("raw", ["localhost", "0.0.0.0:8080", ""])
+def test_web_host_refuses_anything_but_an_address(
+    monkeypatch: pytest.MonkeyPatch, raw: str
+) -> None:
+    monkeypatch.setenv("WEB_HOST", raw)
+    with pytest.raises(ValidationError, match="must be an IPv4 or IPv6 address"):
+        EnvSettings()

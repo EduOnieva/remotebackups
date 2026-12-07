@@ -198,17 +198,20 @@ class Application:
     async def _start_web(self) -> None:
         # Binding here rather than in uvicorn: uvicorn answers a busy port with sys.exit()
         # from inside its task, which surfaces as tracebacks instead of a sentence
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        host, port = self.env.web_host, self.env.web_port
+        family = socket.AF_INET6 if ":" in host else socket.AF_INET
+        sock = socket.socket(family, socket.SOCK_STREAM)
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
-            # Every interface on purpose: a published port only reaches a server that listens
-            # beyond the container's loopback. Who may connect is the compose file's `ports`
-            sock.bind(("0.0.0.0", self.env.web_port))
+            # Every interface by default: a published port only reaches a server that listens
+            # beyond the container's loopback. WEB_HOST narrows it in a shared namespace
+            sock.bind((host, port))
         except OSError as exc:
             sock.close()
             raise WebStartError(
-                f"the web UI cannot listen on port {self.env.web_port} ({exc.strerror}); "
-                "is another service using it? WEB_PORT selects a different one"
+                f"the web UI cannot listen on {host} port {port} ({exc.strerror}); is another "
+                f"service using the port, or is {host} not an address of this container? "
+                "WEB_PORT and WEB_HOST select others"
             ) from exc
         config = uvicorn.Config(
             create_app(self.services()),
@@ -226,7 +229,7 @@ class Application:
                     f"the web server exited while starting on port {self.env.web_port}"
                 )
             await asyncio.sleep(0.01)
-        logger.info("Web UI listening on port %d", self.web_port or self.env.web_port)
+        logger.info("Web UI listening on %s port %d", host, self.web_port or port)
 
     async def _probe_loop(self) -> None:
         while True:

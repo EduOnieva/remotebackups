@@ -17,6 +17,7 @@ ENV_VARS = (
     "CONFIG_DIR",
     "RUNTIME_DIR",
     "SECRETS_DIR",
+    "WEB_HOST",
     "WEB_PORT",
     "LOG_LEVEL",
     "TZ",

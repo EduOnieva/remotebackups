@@ -4,6 +4,7 @@ Precedence inside the environment: `FILE__<VAR>` (a path whose contents become t
 value, the linuxserver convention for Docker secrets) beats a plain `<VAR>`.
 """
 
+import ipaddress
 import os
 import shlex
 from pathlib import Path
@@ -53,6 +54,8 @@ class EnvSettings(BaseSettings):
     config_dir: Path = Path("/config")
     runtime_dir: Path = Path("/run/remotebackups")
     secrets_dir: Path = Path("/run/secrets")
+    # Every address by default, so a published port works; one address narrows who can reach it
+    web_host: str = "0.0.0.0"
     web_port: int = Field(8080, ge=0, le=65535)  # 0 lets the OS pick a port
     log_level: str = "INFO"
     tz: str = "Etc/UTC"
@@ -87,6 +90,15 @@ class EnvSettings(BaseSettings):
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         return (init_settings, FileEnvSource(settings_cls), env_settings)
+
+    @field_validator("web_host")
+    @classmethod
+    def an_ip_address(cls, value: str) -> str:
+        # An address, not a name: the health checks must know where to ask without a lookup
+        try:
+            return str(ipaddress.ip_address(value.strip()))
+        except ValueError as exc:
+            raise ValueError("must be an IPv4 or IPv6 address, such as 127.0.0.1 or ::") from exc
 
     @field_validator("log_level")
     @classmethod

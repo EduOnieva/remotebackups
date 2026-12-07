@@ -210,6 +210,32 @@ async def test_probe_crash_is_a_failed_check_not_a_dead_loop(
     assert await task == 0
 
 
+async def test_web_host_narrows_the_listening_address(
+    configured: Path, paths: ConfigPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("WEB_HOST", "127.0.0.1")
+    monkeypatch.setenv("WEB_PORT", "0")
+    app = Application(EnvSettings(), paths)
+    task = asyncio.create_task(app.run())
+    await wait_for(lambda: app.web_port is not None)
+
+    assert app._server is not None
+    assert app._server.servers[0].sockets[0].getsockname()[0] == "127.0.0.1"
+    monkeypatch.setenv("WEB_PORT", str(app.web_port))
+    assert await asyncio.to_thread(main, ["healthcheck"]) == 0
+
+    app.request_shutdown("test")
+    assert await task == 0
+
+
+async def test_an_address_the_container_does_not_have_is_one_sentence(
+    configured: Path, paths: ConfigPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("WEB_HOST", "192.0.2.1")  # TEST-NET-1: never an address of this machine
+    with pytest.raises(WebStartError, match=r"or is 192\.0\.2\.1 not an address of this"):
+        await Application(EnvSettings(), paths).run()
+
+
 async def test_busy_web_port_is_one_sentence_and_a_clean_exit(
     configured: Path,
     paths: ConfigPaths,
@@ -224,7 +250,7 @@ async def test_busy_web_port_is_one_sentence_and_a_clean_exit(
     monkeypatch.setenv("WEB_PORT", str(taken.getsockname()[1]))
     try:
         app = Application(EnvSettings(), paths)
-        with pytest.raises(WebStartError, match="is another service using it"):
+        with pytest.raises(WebStartError, match="is another service using the port"):
             await app.run()
         assert app.scheduler is not None and not alive(app.scheduler), "nothing left running"
 
@@ -232,7 +258,7 @@ async def test_busy_web_port_is_one_sentence_and_a_clean_exit(
     finally:
         taken.close()
     err = capsys.readouterr().err
-    assert "Cannot start: the web UI cannot listen on port" in err
+    assert "Cannot start: the web UI cannot listen on 0.0.0.0 port" in err
     assert "Traceback" not in err
 
 

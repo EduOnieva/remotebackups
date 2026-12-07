@@ -42,6 +42,7 @@ docker exec remotebackups remotebackups print-config --redact  # the effective r
 | `UI_DARK_THEME` | `true` | Dark or light theme |
 | `UI_LOCALE` | browser's | Date format in the UI as a BCP 47 tag, `es-ES`, `en-GB`, `de` |
 | `UI_CLOCK` | `24h` | `24h` or `12h` |
+| `WEB_HOST` | every address | The one address the UI listens on, such as a tailnet IP or `127.0.0.1`; for a shared network namespace, see [[Networking]] |
 | `WEB_PORT` | `8080` | Only needed when another service in the same network namespace uses 8080, as with a Tailscale sidecar and Serve |
 | `TZ` | `Etc/UTC` | The schedule and every timestamp in logs |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` for the application log on stderr |
@@ -50,7 +51,7 @@ docker exec remotebackups remotebackups print-config --redact  # the effective r
 | `SECRETS_DIR` | `/run/secrets` | Where the key is expected (`ssh_key`) and where a relative `SSH_KEY` is looked up |
 | `FILE__<VAR>` | | Read `<VAR>` from the named file; wins over a plain `<VAR>`. The way to pass `TRUENAS_API_KEY` and `SSH_PASSWORD` |
 
-Every variable except `WEB_PORT`, `TZ`, `LOG_LEVEL`, `CONFIG_DIR`, `RUNTIME_DIR` and
+Every variable except `WEB_HOST`, `WEB_PORT`, `TZ`, `LOG_LEVEL`, `CONFIG_DIR`, `RUNTIME_DIR` and
 `SECRETS_DIR` has a matching key in `config.yaml`; the table below says which.
 
 ## config.yaml

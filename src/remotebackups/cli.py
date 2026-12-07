@@ -162,20 +162,27 @@ async def _run_once(paths: ConfigPaths, env: EnvSettings, options: RunOptions) -
 
 
 def healthcheck() -> int:
-    """Ask the local web server whether it is healthy; honours WEB_PORT.
+    """Ask the local web server whether it is healthy; honours WEB_HOST and WEB_PORT.
 
     The image's HEALTHCHECK asks the same with busybox wget, which costs far less per check.
     """
     port = os.environ.get("WEB_PORT", "8080")
+    host = local_address(os.environ.get("WEB_HOST", "0.0.0.0"))
     # Docker hands the host's proxy settings to containers as http_proxy; a request to
     # ourselves must not leave through it
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with opener.open(f"http://127.0.0.1:{port}/healthz", timeout=4) as response:
+        with opener.open(f"http://{host}:{port}/healthz", timeout=4) as response:
             return 0 if response.status == 200 else 1
     except (urllib.error.URLError, OSError) as exc:
         print(f"unhealthy: {exc}", file=sys.stderr)
         return 1
+
+
+def local_address(listen: str) -> str:
+    """Where to reach a server listening on `listen`: loopback for "every address", in URL form."""
+    host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(listen.strip(), listen.strip())
+    return f"[{host}]" if ":" in host else host
 
 
 def _report(error: ConfigError) -> int:

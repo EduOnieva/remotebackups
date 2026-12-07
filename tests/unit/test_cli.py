@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from remotebackups import __version__
-from remotebackups.cli import main
+from remotebackups.cli import local_address, main
 from remotebackups.config.loader import EXAMPLE_TEXT
 from remotebackups.config.paused import Pauses
 from remotebackups.paths import ConfigPaths
@@ -126,3 +126,16 @@ def test_unwritable_config_dir_is_one_sentence_and_exit_3(
         f"{blocker / 'config'} needs a mounted folder, and {tmp_path / 'run'} a tmpfs in a "
         "read-only container\n"
     )
+
+
+@pytest.mark.parametrize(
+    ("listen", "asked"),
+    [
+        ("0.0.0.0", "127.0.0.1"),
+        ("100.64.0.9", "100.64.0.9"),
+        ("::", "[::1]"),
+        ("fd7a::9", "[fd7a::9]"),
+    ],
+)
+def test_the_health_check_asks_where_the_server_listens(listen: str, asked: str) -> None:
+    assert local_address(listen) == asked

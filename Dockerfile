@@ -53,8 +53,11 @@ ENV PATH=/opt/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/
 # looks like a mount to the startup warning meant to catch exactly that
 EXPOSE 8080
 # busybox wget, not `remotebackups healthcheck`: starting Python and importing the application
-# for every check costs far more than the check. -Y off: a proxy variable must not capture it
+# for every check costs far more than the check. -Y off: a proxy variable must not capture it.
+# WEB_HOST's "every address" is asked on loopback; an IPv6 address needs brackets in the URL
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-    CMD wget -q -Y off -T 4 -O /dev/null "http://127.0.0.1:${WEB_PORT:-8080}/healthz"
+    CMD h="${WEB_HOST:-0.0.0.0}"; case "$h" in 0.0.0.0) h=127.0.0.1 ;; ::) h=::1 ;; esac; \
+        case "$h" in *:*) h="[$h]" ;; esac; \
+        wget -q -Y off -T 4 -O /dev/null "http://$h:${WEB_PORT:-8080}/healthz"
 ENTRYPOINT ["/sbin/tini", "--", "remotebackups"]
 CMD ["run"]
