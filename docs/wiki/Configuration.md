@@ -9,7 +9,8 @@ scheduler, so editing folders or the cron expression never needs a restart. A fi
 not parse or fails validation is reported once in the log with the path of the mistake, for
 example `folders[1].source: source must be an absolute path (got 'data/photos')`. While the
 file is broken the scheduler skips its runs and a manual run answers 400 with the same
-message; the log says when the file is readable again. At startup a broken file stops the
+message; the page stays up and shows the message in a red bar, and the log says when the
+file is readable again. At startup a broken file stops the
 container with exit code 2 so you notice.
 
 Two commands help:

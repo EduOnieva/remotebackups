@@ -7,6 +7,7 @@ const TRUENAS_INTERVAL_MS = 60000;
 // The log panel keeps this many lines in the DOM; a big rsync run prints far more
 const MAX_LOG_LINES = 2000;
 const LOG_TAIL_BYTES = 262144;
+const CONFIG_INVALID = "configuration is invalid: ";
 
 let selectedRun = null;
 let liveRun = null;
@@ -41,9 +42,23 @@ async function api(path, options = {}) {
   if (!response.ok) {
     // A proxy in front answers a stopped container with its own HTML page; only the app's
     // JSON errors carry a message worth showing
-    throw new Error(json && body?.detail ? body.detail : `${response.status} ${response.statusText}`);
+    const error = new Error(json && body?.detail ? body.detail : `${response.status} ${response.statusText}`);
+    // A broken config.yaml: the banner says it once, instead of a toast from every card
+    error.configInvalid = response.status === 503 && error.message.startsWith(CONFIG_INVALID);
+    if (error.configInvalid) showConfigError(error.message);
+    throw error;
   }
   return body;
+}
+
+function showConfigError(message) {
+  const banner = $("config-error");
+  banner.textContent = message ? `${message}. Fix config.yaml; the page recovers on its own.` : "";
+  banner.hidden = !message;
+}
+
+function report(e) {
+  if (!e.configInvalid) toast(e.message, true);
 }
 
 function toast(message, bad = false) {
@@ -242,7 +257,7 @@ async function setSchedulePaused(paused) {
   try {
     await api("/api/schedule", { method: "PUT", body: JSON.stringify({ paused }) });
     toast(paused ? "Schedule paused until the container restarts" : "Schedule resumed");
-  } catch (e) { toast(e.message, true); }
+  } catch (e) { report(e); }
   await loadStatus();
 }
 
@@ -251,12 +266,17 @@ async function checkRemote() {
   button.disabled = true;
   button.textContent = "Checking…";
   try { renderRemote(await api("/api/remote/check", { method: "POST" })); }
-  catch (e) { toast(e.message, true); }
+  catch (e) { report(e); }
   finally { button.disabled = false; button.textContent = "Check now"; }
 }
 
 async function loadStatus() {
-  try { renderStatus(await api("/api/status")); } catch (e) { toast(`Status unavailable: ${e.message}`, true); }
+  try {
+    renderStatus(await api("/api/status"));
+    showConfigError("");
+  } catch (e) {
+    if (!e.configInvalid) toast(`Status unavailable: ${e.message}`, true);
+  }
 }
 
 // Table cells are built from text nodes, never markup, so a value from the config or the
@@ -318,7 +338,7 @@ async function loadRunDetail(runId) {
     const detail = await api(`/api/runs/${runId}`);
     // The selection may have moved while the request was in flight
     if (runId === selectedRun) renderRunFolders(detail);
-  } catch (e) { toast(e.message, true); }
+  } catch (e) { report(e); }
 }
 
 async function loadRuns() {
@@ -327,12 +347,12 @@ async function loadRuns() {
     renderRuns();
     // On load, the most recent run's log is what people came to see
     if (!selectedRun && !liveRun && runs.length) showRun(runs[0].id);
-  } catch (e) { toast(e.message, true); }
+  } catch (e) { report(e); }
 }
 
 async function loadFolders() {
   try { folderList = await api("/api/folders"); renderFolders(); }
-  catch (e) { toast(e.message, true); }
+  catch (e) { report(e); }
 }
 
 function renderFolders() {
@@ -393,7 +413,7 @@ async function setPaused(name, paused) {
   try {
     await api(`/api/folders/${encodeURIComponent(name)}`, { method: "PUT", body: JSON.stringify({ paused }) });
     toast(paused ? `${name} paused until the container restarts` : `${name} runs again`);
-  } catch (e) { toast(e.message, true); }
+  } catch (e) { report(e); }
   await loadFolders();
 }
 
@@ -466,7 +486,7 @@ async function loadTrueNAS() {
       alerts.appendChild(more);
     }
     $("truenas-asof").textContent = data.fetched_at ? `as of ${fmtTime(data.fetched_at)}` : "";
-  } catch (e) { toast(e.message, true); }
+  } catch (e) { report(e); }
 }
 
 function appendLine(text) {
@@ -563,7 +583,7 @@ async function follow(runId, startedAt) {
     start = Number(response.headers.get("X-Log-Offset"));
     text.split("\n").filter((l, i, a) => l || i < a.length - 1).forEach(appendLine);
     flushLines();
-  } catch (e) { toast(e.message, true); }
+  } catch (e) { report(e); }
   if (liveRun !== runId || selectedRun !== runId) return;
   stream = new EventSource(`/api/runs/${runId}/log/stream?start=${start}`);
   stream.addEventListener("line", (e) => appendLine(e.data));
@@ -588,7 +608,7 @@ async function showRun(runId) {
     tailOnly = Number(response.headers.get("X-Log-Start")) > 0;
     text.split("\n").filter((l, i, a) => l || i < a.length - 1).forEach(appendLine);
     flushLines();
-  } catch (e) { toast(e.message, true); }
+  } catch (e) { report(e); }
 }
 
 function flagList() {
@@ -626,19 +646,19 @@ async function startRun(folders = null) {
     runFlags.delete = runFlags.dry_run = false;
     pinned = false;
     await loadStatus();
-  } catch (e) { toast(e.message, true); }
+  } catch (e) { report(e); }
 }
 
 async function stopRun() {
   if (!confirm("Stop the running backup? rsync will resume from where it left off next time.")) return;
   try { await api("/api/runs/current/cancel", { method: "POST" }); toast("Stopping…"); await loadStatus(); }
-  catch (e) { toast(e.message, true); }
+  catch (e) { report(e); }
 }
 
 async function clearHistory() {
   if (!confirm("Delete all run records and logs?")) return;
   try { await api("/api/runs", { method: "DELETE" }); selectedRun = null; resetLog(null); await loadRuns(); await loadStatus(); }
-  catch (e) { toast(e.message, true); }
+  catch (e) { report(e); }
 }
 
 $("run").onclick = () => startRun();

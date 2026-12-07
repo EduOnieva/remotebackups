@@ -1,7 +1,8 @@
+import pytest
 from httpx import AsyncClient
 from pydantic import SecretStr
 
-from remotebackups.config import FolderConfig
+from remotebackups.config import ConfigError, FolderConfig
 from remotebackups.sync import RunOutcome
 from remotebackups.truenas.models import AlertInfo, PoolInfo
 from remotebackups.truenas.service import TrueNASDetails
@@ -386,6 +387,46 @@ async def test_index_page_carries_the_theme(client: AsyncClient, harness: Harnes
 
     harness.config.ui.dark_theme = False
     assert 'data-theme="light"' in (await client.get("/")).text
+
+
+BROKEN = ConfigError(["folders[0].source: source must be an absolute path (got 'relative')"])
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/api/status"),
+        ("GET", "/api/folders"),
+        ("GET", "/api/config"),
+        ("PUT", "/api/schedule"),
+        ("PUT", "/api/folders/docs"),
+        ("POST", "/api/remote/check"),
+    ],
+)
+async def test_a_broken_config_answers_503_with_the_problem(
+    client: AsyncClient, harness: Harness, method: str, path: str
+) -> None:
+    harness.config_error = BROKEN
+    response = await client.request(method, path, json={"paused": True})
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "configuration is invalid: folders[0].source: source must be an absolute "
+        "path (got 'relative')"
+    }
+
+
+async def test_a_broken_config_leaves_the_page_health_and_history_up(
+    client: AsyncClient, harness: Harness
+) -> None:
+    harness.finished_run()
+    harness.config_error = BROKEN
+
+    page = await client.get("/")
+    assert page.status_code == 200
+    assert "configuration is invalid" in page.text
+    assert (await client.get("/healthz")).status_code == 200
+    assert len((await client.get("/api/runs")).json()) == 1
 
 
 async def test_static_assets_are_served(client: AsyncClient) -> None:

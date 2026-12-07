@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from remotebackups.config import Config
+from remotebackups.config import Config, ConfigError
 from remotebackups.config.paused import Pauses
 from remotebackups.paths import ConfigPaths
 from remotebackups.sync import (
@@ -117,6 +117,13 @@ class Harness:
     next_run_at: datetime | None = None
     scheduler_alive: bool = True
     finished: list[RunRecord] = field(default_factory=list)
+    # Set to make every read of the configuration fail, as an invalid config.yaml does
+    config_error: ConfigError | None = None
+
+    def read_config(self) -> Config:
+        if self.config_error is not None:
+            raise self.config_error
+        return self.config
 
     def finished_run(
         self, outcome: RunOutcome = RunOutcome.COMPLETED, failed: int = 0
@@ -154,7 +161,7 @@ def make_services(harness: Harness) -> Services:
         engine=harness.engine,
         history=harness.history,
         truenas=harness.truenas,
-        config_provider=lambda: harness.config,
+        config_provider=harness.read_config,
         next_run_at=lambda: harness.next_run_at,
         scheduler_alive=lambda: harness.scheduler_alive,
         remote_status=lambda: harness.remote,

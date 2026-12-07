@@ -6,7 +6,7 @@ from collections.abc import Callable
 import pytest
 from playwright.sync_api import Dialog, Page, expect
 
-from remotebackups.config import Config
+from remotebackups.config import Config, ConfigError
 from remotebackups.config.paused import Pauses
 from remotebackups.sync import RunOptions
 from remotebackups.truenas.service import TrueNASDetails
@@ -195,6 +195,24 @@ def test_an_api_error_is_shown_in_a_red_toast(page: Page, server: str, harness: 
 
     expect(page.locator("#toast")).to_have_text("cannot clear history while a run is active")
     expect(page.locator("#toast")).to_have_class("bad")
+
+
+def test_a_broken_config_shows_a_banner_until_it_is_fixed(
+    page: Page, server: str, harness: Harness
+) -> None:
+    harness.config_error = ConfigError(["schedule.cron: is not a valid cron expression"])
+    page.goto(server)
+
+    banner = page.locator("#config-error")
+    expect(banner).to_contain_text(
+        "configuration is invalid: schedule.cron: is not a valid cron expression"
+    )
+    expect(page.locator("#toast")).to_be_hidden()
+
+    harness.config_error = None
+    # The status is asked again every five seconds
+    expect(banner).to_be_hidden(timeout=8000)
+    expect(page.locator("#state")).to_have_text("No run yet")
 
 
 def test_values_from_the_configuration_are_shown_as_text(

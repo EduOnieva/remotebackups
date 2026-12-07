@@ -101,6 +101,7 @@ tbody tr.selected { background: color-mix(in srgb, var(--accent) 16%, transparen
 .state-failed, .state-cancelled, .state-aborted, .bad { color: var(--danger); }
 #toast { position: fixed; left: 50%; transform: translateX(-50%); top: 20px; background: var(--card); border: 1px solid var(--border); border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 6px; box-shadow: 0 6px 24px rgba(0,0,0,.25); max-width: 420px; }
 #toast.bad { border-left-color: var(--danger); }
+.banner { margin: 0; padding: 10px 14px; border: 1px solid var(--danger); border-left-width: 4px; border-radius: 6px; color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); overflow-wrap: anywhere; }
 
 @media (max-width: 640px) {
   header { padding: 12px 16px; }

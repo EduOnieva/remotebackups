@@ -10,6 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.templating import Jinja2Templates
 
+from remotebackups.config import Config, ConfigError
 from remotebackups.web.services import Services
 
 router = APIRouter()
@@ -21,16 +22,24 @@ CUSTOM_FILES = {"custom.css": "text/css", "custom.js": "text/javascript"}
 @router.get("/", response_class=HTMLResponse)
 async def index(request: Request) -> HTMLResponse:
     svc: Services = request.app.state.services
-    config = svc.config_provider()
+    try:
+        config: Config | None = svc.config_provider()
+    except ConfigError:
+        # The page still loads; its banner says what is wrong, from the status call
+        config = None
+    if config is None:
+        theme, remote = "dark", "configuration is invalid"
+    else:
+        theme = "dark" if config.ui.dark_theme else "light"
+        host = config.remote.host
+        remote = f"{config.remote.user}@{host}" if host else "not configured"
     return templates.TemplateResponse(
         request,
         "index.html",
         {
-            "theme": "dark" if config.ui.dark_theme else "light",
+            "theme": theme,
             "version": svc.version,
-            "remote": f"{config.remote.user}@{config.remote.host}"
-            if config.remote.host
-            else "not configured",
+            "remote": remote,
             "custom_css": (svc.config_dir / "custom.css").is_file(),
             "custom_js": (svc.config_dir / "custom.js").is_file(),
         },

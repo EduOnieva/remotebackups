@@ -35,7 +35,9 @@ curl -X POST -H 'Content-Type: application/json' http://remotebackups:8080/api/r
 Run ids look like `20261101T114449Z-d781`: the UTC start time and four hex characters. Every
 `/api/runs/{id}` path answers 404 for an id that is not a run. A body or query parameter of
 the wrong shape (`"folders": []`, `limit=0`, a missing `paused`) answers 422 with FastAPI's
-own description of the problem.
+own description of the problem. While `config.yaml` is invalid, every route that needs it
+answers 503 with `{"detail": "configuration is invalid: ..."}`, except `POST /api/runs`,
+which answers 400 with the same text; `/healthz`, the run history and the logs keep working.
 
 ## The status
 

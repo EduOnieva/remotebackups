@@ -139,7 +139,8 @@ process always releases it.
 `run-once` found a run in progress and did nothing; wait for that run, or stop it.
 
 **`Scheduler cannot read the configuration, retrying every minute: ...`** and **`Scheduled run skipped, the configuration is invalid: ...`**
-`config.yaml` was edited into an invalid state while the container runs. The rest of the line
+`config.yaml` was edited into an invalid state while the container runs. The page shows the
+same message in a red bar at the top until the file is fixed. The rest of the line
 names the problem, as in `Configuration problems:` above; fix the file and the log says
 `Scheduler can read the configuration again`. A manual run meanwhile answers 400 with
 `configuration is invalid: ...`.
