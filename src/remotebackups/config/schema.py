@@ -169,10 +169,24 @@ def _short_flags(option: str) -> set[str]:
     return flags
 
 
+class Ownership(StrEnum):
+    """How owners and groups reach the destination."""
+
+    OFF = "off"  # --no-owner --no-group: every file belongs to the destination user
+    PRESERVE = "preserve"  # rsync's -a as is: kept only when the destination user is root
+    FAKE_SUPER = "fake-super"  # stored in an extended attribute, for a destination user not root
+
+
+def _ownership_off(value: Any) -> Any:
+    """YAML reads a bare `off` as false; that is what the person wrote."""
+    return Ownership.OFF if value is False else value
+
+
 class RsyncConfig(StrictModel):
     options: list[str] = Field(default_factory=lambda: list(DEFAULT_RSYNC_OPTIONS))
-    # A non-root remote user cannot chown, so preserving ownership makes every run end in exit 23
-    preserve_ownership: bool = False
+    ownership: Ownership = Ownership.OFF
+    # The older switch: true is ownership: preserve, false is off
+    preserve_ownership: bool | None = None
     extra_options: list[str] = Field(default_factory=list)
     excludes: list[str] = Field(default_factory=lambda: list(DEFAULT_EXCLUDES))
 
@@ -181,6 +195,21 @@ class RsyncConfig(StrictModel):
     def valid_options(cls, value: list[str]) -> list[str]:
         return _check_options(value)
 
+    @field_validator("ownership", mode="before")
+    @classmethod
+    def bare_off(cls, value: Any) -> Any:
+        return _ownership_off(value)
+
+    @model_validator(mode="after")
+    def preserve_ownership_is_an_alias(self) -> Self:
+        if self.preserve_ownership is None:
+            return self
+        alias = Ownership.PRESERVE if self.preserve_ownership else Ownership.OFF
+        if "ownership" in self.model_fields_set and self.ownership is not alias:
+            raise ValueError("set ownership or the older preserve_ownership, not both")
+        self.ownership = alias
+        return self
+
 
 class FolderConfig(StrictModel):
     source: str
@@ -188,6 +217,8 @@ class FolderConfig(StrictModel):
     name: str = ""
     excludes: list[str] = Field(default_factory=list)
     extra_options: list[str] = Field(default_factory=list)
+    # None follows rsync.ownership; a value tries another mode on one folder first
+    ownership: Ownership | None = None
     allow_delete: bool = True
     enabled: bool = True
 
@@ -205,6 +236,11 @@ class FolderConfig(StrictModel):
     @classmethod
     def valid_options(cls, value: list[str]) -> list[str]:
         return _check_options(value)
+
+    @field_validator("ownership", mode="before")
+    @classmethod
+    def bare_off(cls, value: Any) -> Any:
+        return _ownership_off(value)
 
     @model_validator(mode="after")
     def default_name_from_source(self) -> Self:

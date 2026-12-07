@@ -75,7 +75,8 @@ schedule:
 
 rsync:
   options: ["-a", "-v", "-z", "--partial", "--stats"]
-  preserve_ownership: false   # true adds nothing; false adds --no-owner --no-group
+  ownership: "off"            # off adds --no-owner --no-group; preserve adds nothing;
+                              # fake-super adds --numeric-ids -M--fake-super
   extra_options: []           # appended to every folder; RSYNC_EXTRA_OPTIONS adds after these
   excludes: ["*.Trash*", "lost+found", "System Volume Information", ".DS_Store", "Thumbs.db", "desktop.ini", ".venv"]
 
@@ -85,6 +86,7 @@ folders:
     name: documents                  # optional; defaults to the last part of source; unique
     excludes: ["*.tmp"]              # added to rsync.excludes for this folder
     extra_options: []                # added after rsync.extra_options for this folder
+    ownership: null                  # null follows rsync.ownership; or off, preserve, fake-super
     allow_delete: true               # false: the --delete toggle never deletes here
     enabled: true                    # false keeps it listed but skipped
 
@@ -145,9 +147,12 @@ goes in the same entry as its option: `--exclude=cache/`, `--bwlimit=20m`, `-T/t
 `["--exclude", "cache/"]`. The same holds for `RSYNC_EXTRA_OPTIONS`, which is split like a
 shell line: `--bwlimit=20m '--exclude=a b'`.
 
-`preserve_ownership: false` adds `--no-owner
---no-group`, because a destination user that is not root cannot change file ownership and
-plain `-a` would end every run with exit 23. `excludes` become `--exclude=` arguments; the
+`ownership` says what happens to owners and groups. `off`, the default, adds `--no-owner
+--no-group`: a destination user that is not root cannot set owners anyway. `preserve` keeps
+them for a root destination user. `fake-super` keeps them for any destination user, in an
+extended attribute; see [[Destinations]]. A folder's own `ownership:` wins over this one.
+The older `preserve_ownership: true` still works and means `preserve`; `false` means `off`.
+`excludes` become `--exclude=` arguments; the
 defaults cover trash folders, OS metadata and Python virtualenvs.
 
 Flags go on the command line in this order: `options`, the ownership flags, the per-run

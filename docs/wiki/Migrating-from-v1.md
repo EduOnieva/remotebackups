@@ -15,7 +15,7 @@ and the first v2 run against them transfers only what differs.
 | `TRUENAS_DISABLED=true` | nothing: TrueNAS is on when a key is set, `TRUENAS_ENABLED=false` forces it off |
 | `TRUENAS_POOL_ALIASES` | unchanged |
 | UI on port 80 inside the container | 8080; update the port mapping |
-| rsync with plain `-a` | `--no-owner --no-group` unless `rsync.preserve_ownership: true` |
+| rsync with plain `-a` | `--no-owner --no-group` unless `rsync.ownership` is `preserve` or `fake-super` |
 | `sync.log`, rotated per run | one record and one log per run under `/config/runs/`; the old file is not read |
 | `/api/pool_status` | same shape; `sync_errors` counts the folders that failed in the last run, not error lines |
 

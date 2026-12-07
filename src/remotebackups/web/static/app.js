@@ -388,6 +388,8 @@ function renderFolders() {
     if (f.paused) chips.appendChild(badge("paused", "warn-text"));
     if (!f.source_exists) chips.appendChild(badge("source missing", "bad"));
     if (!f.allow_delete) chips.appendChild(badge("no delete", "muted"));
+    // Off is the default and says nothing; the other modes are worth seeing per folder
+    if (f.ownership !== "off") chips.appendChild(badge(`owners: ${f.ownership}`, "muted"));
     body.appendChild(tr);
   }
   // A pause is forgotten at the next restart; say so where the switches are, and point at

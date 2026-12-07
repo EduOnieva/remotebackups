@@ -1,4 +1,4 @@
-from remotebackups.config.schema import FolderConfig, RemoteConfig, RsyncConfig
+from remotebackups.config.schema import FolderConfig, Ownership, RemoteConfig, RsyncConfig
 from remotebackups.sync.command import RsyncCommandBuilder
 from remotebackups.sync.models import RunOptions
 
@@ -37,6 +37,26 @@ def test_preserve_ownership_drops_the_no_owner_flags() -> None:
     argv = build(preserve_ownership=True, excludes=[])
     assert "--no-owner" not in argv
     assert "--no-group" not in argv
+    assert argv == build(ownership=Ownership.PRESERVE, excludes=[])
+
+
+def test_fake_super_keeps_owners_in_an_attribute_on_the_destination() -> None:
+    argv = build(ownership=Ownership.FAKE_SUPER, excludes=[])
+    assert argv == [
+        "rsync",
+        "-a", "-v", "-z", "--partial", "--stats",
+        "--numeric-ids", "-M--fake-super",
+        "-e", "ssh -F /run/remotebackups/ssh/config",
+        "/data/docs/",
+        "backup@10.0.0.9:/mnt/backup/docs/",
+    ]  # fmt: skip
+
+
+def test_a_folders_own_mode_wins_over_the_global_one() -> None:
+    folder = FolderConfig(source="/data/x", destination="/mnt/x", ownership=Ownership.FAKE_SUPER)
+    argv = build(excludes=[], folder=folder)
+    assert "--no-owner" not in argv
+    assert argv[6:8] == ["--numeric-ids", "-M--fake-super"]
 
 
 def test_delete_is_added_only_when_asked_and_allowed() -> None:

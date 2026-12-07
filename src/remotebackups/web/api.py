@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 
 from remotebackups.config import ConfigError, FolderConfig
+from remotebackups.config.schema import Ownership
 from remotebackups.sync import (
     RunAlreadyActiveError,
     RunOptions,
@@ -127,7 +128,8 @@ async def check_remote(request: Request) -> RemoteInfo:
 async def folders(request: Request) -> list[FolderInfo]:
     svc = services(request)
     paused = svc.pauses.folders()
-    return [_folder_info(f, paused) for f in svc.config_provider().folders]
+    config = svc.config_provider()
+    return [_folder_info(f, paused, config.rsync.ownership) for f in config.folders]
 
 
 @router.put("/folders/{name}", response_model=FolderInfo, dependencies=mutating)
@@ -140,7 +142,8 @@ async def update_folder(request: Request, name: str, body: FolderUpdate) -> Fold
     svc = services(request)
     if svc.engine.current is not None:
         raise HTTPException(409, "cannot pause or resume folders while a run is active")
-    folder = next((f for f in svc.config_provider().folders if f.name == name), None)
+    config = svc.config_provider()
+    folder = next((f for f in config.folders if f.name == name), None)
     if folder is None:
         raise HTTPException(404, f"folder {name} not found")
     if not folder.enabled:
@@ -149,7 +152,7 @@ async def update_folder(request: Request, name: str, body: FolderUpdate) -> Fold
     logger.info(
         "Folder %s from the UI: folder_name=%s", "paused" if body.paused else "resumed", name
     )
-    return _folder_info(folder, paused)
+    return _folder_info(folder, paused, config.rsync.ownership)
 
 
 @router.put("/schedule", response_model=ScheduleInfo, dependencies=mutating)
@@ -168,7 +171,7 @@ async def update_schedule(request: Request, body: ScheduleUpdate) -> ScheduleInf
     return ScheduleInfo(cron=cron, paused=state.schedule, next_run_at=svc.next_run_at())
 
 
-def _folder_info(folder: FolderConfig, paused: frozenset[str]) -> FolderInfo:
+def _folder_info(folder: FolderConfig, paused: frozenset[str], ownership: Ownership) -> FolderInfo:
     return FolderInfo(
         name=folder.name,
         source=folder.source,
@@ -177,6 +180,7 @@ def _folder_info(folder: FolderConfig, paused: frozenset[str]) -> FolderInfo:
         paused=folder.name in paused,
         allow_delete=folder.allow_delete,
         source_exists=_exists(folder.source),
+        ownership=(folder.ownership or ownership).value,
     )
 
 

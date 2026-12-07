@@ -24,7 +24,8 @@ schedule:
 
 rsync:
   options: ["-a", "-v", "-z", "--partial", "--stats"]   # base flags; --delete, --timeout and --dry-run are decided per run
-  preserve_ownership: false   # true keeps owner and group; needs a root remote user (TrueNAS users are not)
+  ownership: "off"            # off: files belong to the remote user. preserve: keeps owners, needs a root
+                              # remote user. fake-super: keeps them in an extended attribute for any user
   extra_options: []           # appended to every folder, e.g. ["--bwlimit=20m"]; RSYNC_EXTRA_OPTIONS adds after these
   excludes: ["*.Trash*", "lost+found", "System Volume Information", ".DS_Store", "Thumbs.db", "desktop.ini", ".venv"]
 

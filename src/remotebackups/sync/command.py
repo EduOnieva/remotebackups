@@ -3,10 +3,16 @@
 import shlex
 from dataclasses import dataclass, field
 
-from remotebackups.config.schema import FolderConfig, RemoteConfig, RsyncConfig
+from remotebackups.config.schema import FolderConfig, Ownership, RemoteConfig, RsyncConfig
 from remotebackups.sync.models import RunOptions
 
-OWNERSHIP_OFF = ("--no-owner", "--no-group")
+OWNERSHIP_FLAGS = {
+    Ownership.OFF: ("--no-owner", "--no-group"),
+    Ownership.PRESERVE: (),
+    # The destination's rsync stores owner, group and mode in user.rsync.%stat; numeric ids
+    # because the names inside the container are Alpine's, not the server's
+    Ownership.FAKE_SUPER: ("--numeric-ids", "-M--fake-super"),
+}
 
 
 @dataclass(frozen=True)
@@ -42,8 +48,7 @@ class RsyncCommandBuilder:
 
         argv.append("rsync")
         argv += self._rsync.options
-        if not self._rsync.preserve_ownership:
-            argv += OWNERSHIP_OFF
+        argv += OWNERSHIP_FLAGS[folder.ownership or self._rsync.ownership]
         if options.delete and folder.allow_delete:
             argv.append("--delete")
         if options.dry_run:

@@ -8,6 +8,7 @@ from playwright.sync_api import Dialog, Page, expect
 
 from remotebackups.config import Config, ConfigError
 from remotebackups.config.paused import Pauses
+from remotebackups.config.schema import Ownership
 from remotebackups.sync import RunOptions
 from remotebackups.truenas.service import TrueNASDetails
 from tests.fakes.web import Harness, wait_until
@@ -136,6 +137,19 @@ def test_a_folder_paused_from_its_row(page: Page, server: str, harness: Harness)
     expect(row.get_by_role("button", name="Resume")).to_be_visible()
     expect(page.locator("#folders-notice")).to_contain_text("1 folder paused from here")
     assert Pauses(harness.paths.pauses_file).read().folders == frozenset({"docs"})
+
+
+def test_a_folder_that_keeps_owners_says_so(page: Page, server: str, harness: Harness) -> None:
+    docs, photos = harness.config.folders
+    harness.config = harness.config.model_copy(
+        update={"folders": [docs.model_copy(update={"ownership": Ownership.FAKE_SUPER}), photos]}
+    )
+    page.goto(server)
+    page.locator("#folders-card summary").click()
+
+    rows = page.locator("#folders tbody tr")
+    expect(rows.filter(has_text="docs")).to_contain_text("owners: fake-super")
+    expect(rows.filter(has_text="photos")).not_to_contain_text("owners:")
 
 
 def test_the_schedule_can_be_paused_and_resumed(page: Page, server: str) -> None:

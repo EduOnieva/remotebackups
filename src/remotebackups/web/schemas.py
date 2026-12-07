@@ -101,6 +101,8 @@ class FolderInfo(BaseModel):
     paused: bool
     allow_delete: bool
     source_exists: bool
+    # The folder's own ownership mode, else rsync.ownership: off, preserve or fake-super
+    ownership: str
 
 
 class FolderUpdate(BaseModel):

@@ -3,6 +3,7 @@ from httpx import AsyncClient
 from pydantic import SecretStr
 
 from remotebackups.config import ConfigError, FolderConfig
+from remotebackups.config.schema import Ownership, RsyncConfig
 from remotebackups.sync import RunOutcome
 from remotebackups.truenas.models import AlertInfo, PoolInfo
 from remotebackups.truenas.service import TrueNASDetails
@@ -145,6 +146,7 @@ async def test_pause_needs_a_known_folder_that_the_file_enables(
         "paused": False,
         "allow_delete": True,
         "source_exists": False,
+        "ownership": "off",
     }
 
 
@@ -459,3 +461,17 @@ async def test_custom_css_and_js_are_loaded_only_when_present(
     js = await client.get("/custom.js")
     assert js.headers["content-type"].startswith("text/javascript")
     assert "console.log" in js.text
+
+
+async def test_each_folder_reports_its_ownership_mode(
+    client: AsyncClient, harness: Harness
+) -> None:
+    docs, photos = harness.config.folders
+    harness.config = harness.config.model_copy(
+        update={
+            "rsync": RsyncConfig(ownership=Ownership.PRESERVE),
+            "folders": [docs.model_copy(update={"ownership": Ownership.FAKE_SUPER}), photos],
+        }
+    )
+    folders = (await client.get("/api/folders")).json()
+    assert [f["ownership"] for f in folders] == ["fake-super", "preserve"]

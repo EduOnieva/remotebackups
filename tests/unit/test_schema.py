@@ -1,10 +1,12 @@
 import pytest
+import yaml
 from pydantic import SecretStr, ValidationError
 
 from remotebackups.config.schema import (
     Config,
     FolderConfig,
     HostKeyPolicy,
+    Ownership,
     RemoteConfig,
     RsyncConfig,
     ScheduleConfig,
@@ -61,7 +63,8 @@ class TestRsync:
     def test_defaults(self) -> None:
         parsed = RsyncConfig()
         assert parsed.options == ["-a", "-v", "-z", "--partial", "--stats"]
-        assert parsed.preserve_ownership is False
+        assert parsed.ownership is Ownership.OFF
+        assert parsed.preserve_ownership is None
         assert "lost+found" in parsed.excludes
 
     @pytest.mark.parametrize(
@@ -117,6 +120,37 @@ class TestRsync:
     )
     def test_ordinary_options_pass(self, option: str) -> None:
         assert RsyncConfig(extra_options=[option]).extra_options == [option]
+
+
+class TestOwnership:
+    @pytest.mark.parametrize(("old", "mode"), [(True, Ownership.PRESERVE), (False, Ownership.OFF)])
+    def test_preserve_ownership_still_works(self, old: bool, mode: Ownership) -> None:
+        assert RsyncConfig(preserve_ownership=old).ownership is mode
+
+    def test_both_switches_must_agree(self) -> None:
+        assert (
+            RsyncConfig(ownership="preserve", preserve_ownership=True).ownership
+            is Ownership.PRESERVE
+        )
+        with pytest.raises(ValidationError, match="set ownership or the older preserve_ownership"):
+            RsyncConfig(ownership="fake-super", preserve_ownership=True)
+
+    def test_a_folder_may_set_its_own(self) -> None:
+        folder = FolderConfig(source="/data/x", destination="/mnt/x", ownership="fake-super")
+        assert folder.ownership is Ownership.FAKE_SUPER
+        assert FolderConfig(source="/data/x", destination="/mnt/x").ownership is None
+
+    def test_a_bare_off_in_yaml_means_off(self) -> None:
+        loaded = yaml.safe_load("rsync: {ownership: off}\nfolders: []")
+        assert loaded["rsync"]["ownership"] is False, "YAML 1.1 reads off as a boolean"
+        assert Config.model_validate(loaded).rsync.ownership is Ownership.OFF
+        assert (
+            FolderConfig(source="/x", destination="/y", ownership=False).ownership is Ownership.OFF
+        )
+
+    def test_unknown_mode_is_rejected(self) -> None:
+        with pytest.raises(ValidationError):
+            RsyncConfig(ownership="root")
 
 
 class TestSchedule:

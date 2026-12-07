@@ -50,10 +50,13 @@ class Folder:
     source: str
     destination: str
     extra_options: list[str] = field(default_factory=list)
+    ownership: str | None = None
 
     def as_yaml(self) -> str:
         text = f"  - name: {self.name}\n    source: {self.source}\n"
         text += f"    destination: {self.destination}\n"
+        if self.ownership:
+            text += f"    ownership: {self.ownership}\n"
         if self.extra_options:
             quoted = ", ".join(f"'{option}'" for option in self.extra_options)
             text += f"    extra_options: [{quoted}]\n"
@@ -156,6 +159,30 @@ def test_delete_run_leaves_the_backup_of_an_empty_source_alone(app: httpx.Client
     folder = record["folders"][0]  # type: ignore[index]
     assert str(folder["message"]).startswith("source directory is empty"), folder
     assert (DEST / "key" / "docs" / "hello.txt").read_text() == "hello\n"
+
+
+def test_fake_super_keeps_owners_for_a_destination_user_that_is_not_root(
+    app: httpx.Client,
+) -> None:
+    owners = SOURCE / "owners"
+    owners.mkdir(exist_ok=True)
+    for name, uid, mode in (("service-a.conf", 3000, 0o644), ("service-b.key", 2010, 0o600)):
+        path = owners / name
+        path.write_text(f"{name}\n")
+        os.chown(path, uid, uid)
+        path.chmod(mode)
+    write_config(Folder("owners", "/data/owners", "/mnt/backup/key/owners", ownership="fake-super"))
+
+    record = run_and_wait(app)
+
+    assert record["outcome"] == "completed", record
+    log = app.get(f"/api/runs/{record['id']}/log").text
+    assert "--numeric-ids -M--fake-super" in log
+    arrived = DEST / "key" / "owners"
+    # On disk the files belong to the backup user; the real owner and mode are in the attribute
+    assert (arrived / "service-a.conf").stat().st_uid == 1000
+    assert os.getxattr(arrived / "service-a.conf", "user.rsync.%stat") == b"100644 0,0 3000:3000"
+    assert os.getxattr(arrived / "service-b.key", "user.rsync.%stat") == b"100600 0,0 2010:2010"
 
 
 def test_hard_linked_snapshots_arrive_linked_with_h(app: httpx.Client) -> None:

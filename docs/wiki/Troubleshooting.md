@@ -93,9 +93,10 @@ user). The exact login can be tried by hand with the generated configuration:
 ## Runs
 
 **`rsync exit 23: partial transfer due to error`**
-Some files were not transferred; the lines above it in the log say which and why. The two
-usual causes: `preserve_ownership: true` with a destination user that is not root (every
-file "fails" at the ownership step), and files the container cannot read. The run is marked
+Some files were not transferred; the lines above it in the log say which and why. The usual
+causes: files the container cannot read, and attributes the destination refuses to set, such
+as permissions on a share whose ACLs forbid it, or the extended attribute of `ownership:
+fake-super` on a file system without user extended attributes. The run is marked
 *completed with errors*, or *failed* when every folder failed; everything else was copied.
 
 **Runs through `rrsync` fail for files that already exist at the destination**

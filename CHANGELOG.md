@@ -3,9 +3,11 @@
 ## Unreleased
 
 ### Added
+- `rsync.ownership: off | preserve | fake-super`, and the same key per folder. `fake-super` keeps owners, groups and full modes with a destination user that is not root: the destination's rsync stores them in an extended attribute (`--numeric-ids -M--fake-super`), and a restore with `--fake-super` hands them back. The Folders card shows a folder's mode when it is not `off`. `preserve_ownership: true` and `false` still work and mean `preserve` and `off`. The Destinations page has the recipe, and an integration test checks the stored owners.
 - Browser tests of the page: `make test-page` drives it in headless Chromium through Playwright against the web app with a fake engine, and CI runs them in a job of their own. Playwright is a test-only dependency group; the image build now skips every group instead of only `dev`.
 
 ### Changed
+- The guides no longer say that keeping owners with a destination user that is not root ends every run with exit 23. rsync's manual says such a user simply leaves the owners out, which is what a test shows; the Troubleshooting entry for exit 23 names the causes that remain.
 - The Installation page says to keep the SSH key outside the folders you back up, or to exclude it, since a key inside a source folder is copied to the destination by every run. The Operations page adds that the Tailscale compose file keeps the sidecar's tailnet login under `config/`, so a copy of that folder needs the same care.
 - The Operations page explains that updating the container cancels a run in progress, which an automatic updater does about once a week since the release tags are rebuilt weekly, and gives a line that waits until no run is active. The Installation page and the README point to it.
 - The option check also looks inside `-M`, `--remote-option=` and `--rsync-path=`, which hand options to the destination's rsync: `-M--delete`, `-M--dry-run` and the like are refused with the same message as `--delete`. Before, they passed the check and rsync then failed with exit 22 (`buffer overflow: recv_rules`) or hung, without deleting anything. `--remove-source-files` is refused too, in any list: check your file after upgrading.

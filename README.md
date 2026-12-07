@@ -192,7 +192,7 @@ schedule:
   rsync_timeout: 3600
 rsync:
   options: ["-a", "-v", "-z", "--partial", "--stats"]
-  preserve_ownership: false   # true only for a root destination user; see below
+  ownership: "off"            # off | preserve (root destination user) | fake-super; see below
   extra_options: []
   excludes: ["*.Trash*", "lost+found", "System Volume Information", ".DS_Store", "Thumbs.db", "desktop.ini", ".venv"]
 folders:
@@ -241,9 +241,10 @@ rsync -a -v -z --partial --stats --no-owner --no-group [--delete] [--dry-run] [-
   keeps what was transferred; the next run resumes.
 - Only one run at a time. A second start is refused, and a scheduled run that finds another
   run active is skipped with a warning.
-- The destination user is usually not root, so `rsync.preserve_ownership` defaults to `false`
-  and every run passes `--no-owner --no-group`; with plain `-a` a non-root user ends every run
-  in "partial transfer due to error" (exit 23). Set it to `true` only for a root user.
+- The destination user is usually not root and cannot set owners, so `rsync.ownership`
+  defaults to `off` and every run passes `--no-owner --no-group`. `preserve` keeps owners for a
+  root user; `fake-super` keeps them for any user, in an extended attribute on each file
+  (the wiki's Destinations page has the recipe).
 
 ## API
 
