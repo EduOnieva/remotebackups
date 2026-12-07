@@ -91,11 +91,12 @@ curl -X POST -H 'Content-Type: application/json' http://remotebackups:8080/api/r
 ```
 
 The UI listens on every address of its network namespace. With a published port that is
-what you want: Docker's `ports:` decides who reaches it. With the Tailscale sidecar or
-`network_mode: host` there is no `ports:` line, and every address of the sidecar or of the
-host answers, the LAN's included. `WEB_HOST` narrows that to one address: the sidecar's
-tailnet IP, a host's LAN address, or `127.0.0.1` when only a reverse proxy on the same host
-should reach it. It must be an address the container has when it starts, or it stops with
+what you want: Docker's `ports:` decides who reaches it. Without a `ports:` line, every
+address of the namespace answers. With the Tailscale sidecar those are its tailnet address
+and its address on the Docker network, which the host and other containers on that network
+reach; with `network_mode: host` they are the host's own, the LAN's included. `WEB_HOST`
+narrows that to one address: the sidecar's tailnet IP, a host's LAN address, or `127.0.0.1`
+when only a reverse proxy on the same host should reach it. It must be an address the container has when it starts, or it stops with
 "is ... not an address of this container?".
 
 ## Reverse proxies

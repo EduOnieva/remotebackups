@@ -21,6 +21,9 @@ through Tailscale, or a machine on your LAN.
   for 40 days with what happened to each folder: files, bytes, exit codes explained.
 - **Honest status.** `/healthz` for Docker, `/api/status` for your dashboards, and the SSH
   login is probed every five minutes so you see a sleeping NAS before a run fails.
+- **A message when it matters.** Optional: a webhook (ntfy, Gotify, Apprise API, Home
+  Assistant) gets a message when a run fails or the destination stays unreachable, and again
+  when things are fine.
 - **Safe defaults.** Key authentication, host keys pinned on first use, rsync and ssh never
   see the application's secrets, and `--delete` is never part of a scheduled run. The compose
   files run the container read-only with every capability dropped but the two root needs to
@@ -110,8 +113,9 @@ of runs and the configured folders in two cards that fold. The log follows new l
 are at the bottom and offers a "jump to bottom" pill when you scroll up; the file name in its
 title downloads the whole file. A run you selected stays on screen when a scheduled run
 starts; click the new run to follow it. Buttons: **Run**, with the `--delete` and
-`--dry-run` toggles beside it that apply to the next run, **Stop**, **Clear history**. The
-layout works on a phone.
+`--dry-run` toggles beside it that apply to the next run, **Stop**, **Clear history**, and
+**Send test message** in the Remote card once a webhook is set. While `config.yaml` is
+invalid, a red bar at the top says what is wrong. The layout works on a phone.
 
 The Status card has a **Pause schedule** button. While the schedule is paused, due runs are
 skipped, never deferred, so resuming starts nothing by itself; manual runs still work. Like a
@@ -148,7 +152,8 @@ Every key is described in the wiki's
 [Configuration](https://github.com/EduOnieva/remotebackups/wiki/Configuration) page.
 
 A value in `environment:` is readable by anyone who can run `docker inspect`. For the TrueNAS
-key and an SSH password, put the value in a file and name the file instead:
+key, an SSH password, a webhook URL with a token and `WEB_TOKEN`, put the value in a file and
+name the file instead:
 `FILE__TRUENAS_API_KEY=/run/secrets/truenas_key`, with the file mounted read-only or declared
 under Compose's `secrets:`.
 
@@ -176,13 +181,14 @@ under Compose's `secrets:`.
 | `UI_LOCALE` | browser's | Date format in the UI as a BCP 47 tag, e.g. `es-ES` |
 | `UI_CLOCK` | `24h` | `24h` \| `12h`: hour format in the UI |
 | `NOTIFY_URL` | | A webhook that gets a message when a backup fails, when the destination stays unreachable, and when either is fine again; ntfy, Gotify, Apprise API, Home Assistant (wiki: Operations) |
+| `NOTIFY_NAME` | `remotebackups` | This instance's name at the start of each message |
 | `WEB_TOKEN` | | A second lock: when set, the page and every `/api` call want this token (16 characters or more); `/healthz` stays open. Prefer `FILE__WEB_TOKEN` |
 | `WEB_HOST` | every address | Only needed in a shared network namespace (the Tailscale sidecar, `network_mode: host`): the one address the UI listens on |
 | `WEB_PORT` | `8080` | Only needed when another service in the same network namespace uses 8080 |
 | `TZ` | `Etc/UTC` | Schedule and log timestamps |
 | `LOG_LEVEL` | `INFO` | `DEBUG` \| `INFO` \| `WARNING` \| `ERROR`: how much the application logs to stderr |
 | `CONFIG_DIR`, `RUNTIME_DIR`, `SECRETS_DIR` | `/config`, `/run/remotebackups`, `/run/secrets` | Where the state, the runtime files and the key live; only for unusual layouts |
-| `FILE__<VAR>` | | Read `<VAR>` from a file instead of the environment; the recommended way to pass `TRUENAS_API_KEY` and `SSH_PASSWORD` |
+| `FILE__<VAR>` | | Read `<VAR>` from a file instead of the environment; the recommended way to pass `TRUENAS_API_KEY`, `SSH_PASSWORD`, `NOTIFY_URL` and `WEB_TOKEN` |
 
 ### config.yaml
 
@@ -205,11 +211,15 @@ folders:
     name: documents                  # optional; defaults to the last part of source
     excludes: ["*.tmp"]              # added to rsync.excludes
     extra_options: []
+    ownership: null                  # null follows rsync.ownership
     allow_delete: true               # false: the --delete toggle skips this folder
     enabled: true
 truenas:
   pool_aliases: {tank: disk-0}
   cache_seconds: 30
+notify:
+  name: server-a                   # NOTIFY_NAME; the URL itself comes from NOTIFY_URL
+  unreachable_after: 3             # failed login checks in a row before a message
 ui:
   dark_theme: true
   locale: es-ES                    # dates in the UI; default: the browser's locale
@@ -220,8 +230,10 @@ history:
 ```
 
 Mistakes are reported with their path, for example
-`folders[1].source: source must be an absolute path (got 'data/photos')`, and the container
-exits so you notice. `remotebackups check-config` validates without starting anything.
+`folders[1].source: source must be an absolute path (got 'data/photos')`. At startup the
+container exits so you notice; an edit that breaks the file while it runs is shown in the
+page and the log, and scheduled runs are skipped until it is fixed. `remotebackups check-config` validates
+without starting anything.
 
 ### How a run works
 
