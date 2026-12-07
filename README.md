@@ -320,7 +320,7 @@ Linux host.
 - **Updating.** `docker compose pull && docker compose up -d`; it cancels a run in progress,
   so an automatic updater should wait until `/api/status` says `idle` (the wiki's Operations
   page has the line). Image tags follow the
-  branches: `latest` is `main`, which moves at releases; `2.9` pins a release and `2` its
+  branches: `latest` is `main`, which moves at releases; `2.10` pins a release and `2` its
   newest; `develop` is the `develop` branch, where changes land first. On Docker Hub
   (`eduonieva/remotebackups`) and GHCR (`ghcr.io/eduonieva/remotebackups`), for amd64 and arm64.
   The release tags are rebuilt every Tuesday from the same code, so Alpine's fixes for the

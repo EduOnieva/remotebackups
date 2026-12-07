@@ -69,7 +69,7 @@ which answers 400 with the same text; `/healthz`, the run history and the logs k
   "truenas_enabled": true,
   "notify": true,
   "dark_theme": true, "locale": "en-GB", "clock": "24h",
-  "version": "2.9", "started_at": "2026-11-01T11:38:02Z"
+  "version": "2.10", "started_at": "2026-11-01T11:38:02Z"
 }
 ```
 
