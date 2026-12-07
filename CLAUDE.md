@@ -1,0 +1,153 @@
+# remotebackups
+ 
+Scheduled rsync backups of folders to another host over SSH, with a web page. Python 3.13, FastAPI + uvicorn, pydantic, croniter, a page in plain JavaScript. One Docker image (Alpine), public on Docker Hub and GHCR. The repository is **public**, and so is this file: it is in git since 7 December 2026.
+ 
+## Current work: the proposals
+ 
+- **Status on 7 December 2026:** all ten items are done or declined (each has its dated line in the file), together with the fixes A to E found that day and the browser tests. They are on `develop`, not released yet. The rules below hold for any item added later.
+- `docs/proposed-changes.md` holds ten proposals. They came out of planning a three-machine deployment in November and December 2026. Read the file in full before you work on any of them.
+- They are proposals, not orders. For each one Eduardo says yes, no, or gives it another shape. Items 4 and 9, and the "optional" parts of items 1 and 6, are marked "to decide": they need his decision **before** any code.
+- Work **one item at a time**. At the end of an item: `make check` passes, the changelog's "Unreleased" section says what changed, then **stop and report**, with the diff and the commit message you propose. Do not commit before his yes, and do not start the next item without his word.
+- The file's "Tried" lines were run on the dates it gives, outside this repository. Run a check again here before you rely on it: versions move.
+- The file names source lines as they were at commit `390f632` (release 2.9). After any change here, find the place by its text, not by its number.
+- If the file and the code disagree, or something is not said: **ask**. Do not guess, and do not fill a gap with a design of your own without saying so.
+- When an item is done or declined, write one line under its heading that says so, with the date. The file must stay a true list of what is open.
+ 
+## Check the set-up first
+ 
+Eduardo asked for this: steps he does by hand can slip his mind. At the start of every session look at these two things before anything else, and tell him what is missing. If all is in place, say so in one line and go on.
+ 
+- `docs/proposed-changes.md` exists. If it does not: stop. It was never copied into the repository. `TOREAD.md` says how; if that page is not here either, ask him for the folder this file came from.
+- Git must not see `TOREAD.md` if it lies in the top folder: `git check-ignore -q TOREAD.md` succeeds. If it fails, tell him, and add that name to `.git/info/exclude` once he says yes.
+ 
+## Commands
+ 
+```bash
+make install           # uv sync --frozen
+make fmt               # ruff format and the auto-fixes
+make check             # lock check, lint, mypy --strict, unit and web tests with the coverage gate
+make test              # the unit and web tests alone, with the coverage gate
+make lint              # ruff, plus zizmor and actionlint on the workflows (actionlint needs Docker)
+make build             # docker build -t remotebackups:dev .
+make test-integration  # the compose stack: a real sshd, the image, pytest, then a docker stop mid-run
+make test-page         # the page in headless Chromium through Playwright, against the app with a fake engine
+```
+ 
+Run `make fmt`, then `make check`, before you say a piece of work is done and before a commit; add `make test-page` when the page or its API changes. A single test: `uv run pytest tests/unit/test_command.py -q`. `docs/wiki/Development.md` has the full list and the layout.
+ 
+## Layout
+ 
+```
+src/remotebackups/
+  app.py        wires the parts; shutdown order; the remote probe
+  cli.py        run, check-config, print-config, print-example-config, run-once, healthcheck
+  scheduler.py  the cron loop
+  clock.py      time as a dependency
+  notify.py     the webhook messages (notify.url): which runs and checks deserve one
+  config/       schema.py (pydantic models), env.py (variables, FILE__), loader.py, paused.py
+  sync/         engine.py (one run at a time), command.py (the rsync command), executor.py,
+                ssh.py (key, ssh config, probe), history.py, log.py, stats.py, exit_codes.py
+  truenas/      the status card for a TrueNAS destination
+  web/          app.py, api.py, auth.py (the optional WEB_TOKEN), health.py, pages.py, sse.py,
+                static/ (app.js, login.js), templates/ (index.html, login.html)
+tests/
+  unit/         one module per source module; fake rsync, ssh, ssh-keygen and sshpass in tests/fakes/bin
+  web/          every endpoint through httpx against the ASGI app
+  page/         the page in a browser (Playwright); the web fakes both share are in tests/fakes/web.py
+  integration/  against the compose stack in compose/
+docs/wiki/      the guides (pushed to the GitHub wiki by hand)
+```
+ 
+`backup/` is not part of the project. It holds the owner's own deployment files and is not in git. Do not read it, list it or print anything from it.
+ 
+## Rules that shape the code
+ 
+1. **Everything with a side effect is behind a small interface:** time, processes, the network. Unit tests use the fakes and never start a real `ssh` or `rsync`. The integration stack is the only place where a real one runs.
+2. **Only one run at a time.** A second start is refused.
+3. **Scheduled runs never delete.** `--delete` is a toggle of a run started by hand, and only for folders with `allow_delete: true`.
+4. **The web page has no accounts.** It is meant for a tailnet, a LAN or a proxy with its own login; `WEB_TOKEN` (web/auth.py) is an optional second lock, not a reason to put it on the open internet. Do not add anything that assumes it is on the open internet, and do not weaken the same-origin guard of the calls that change something, nor the token check.
+5. **Secrets** come from the environment or from `FILE__<VAR>`. Never in `config.yaml`, never on a command line, never in a log line. The private key is copied into the runtime folder and never into `/config`.
+6. **The destination is never trusted to be up.** The probe is never fatal, and a destination that is down is not a health failure.
+7. **The page is plain JavaScript,** without a framework and without a build step. Keep it so.
+ 
+## Scope of changes
+ 
+- Minimum code that solves the problem; nothing speculative.
+- Touch only what the task needs; clean up only your own mess. No unrequested refactors.
+- Read the code before editing it; search for an existing helper before writing a new one.
+- These rules apply to new and touched code. Don't mass-rewrite existing files to comply.
+ 
+## Comments
+ 
+- A comment explains why: the constraint, the gotcha, the reason for this shape. Delete one that restates the code.
+- One line by default, five at most.
+- No commented-out code.
+- No ticket ids or point-in-time numbers ("43 backups fail"): describe the shape, not the count.
+- When a function changes, update its docstring.
+- Match the tone of the existing files.
+ 
+## Python style
+ 
+- `mypy --strict` and the ruff rule set in `pyproject.toml` are the law.
+- Type every function signature.
+- No `cast()`; use `# type: ignore[error-code]` when unavoidable.
+- Imports at module level, never inside functions (tests included).
+- `pathlib`, not `os.path`. No `print` outside `cli.py`.
+- Dates and timezones: stdlib `datetime` + `zoneinfo`.
+- pydantic models are strict: unknown keys are refused.
+- Line length 100. Run `make fmt` rather than formatting by hand.
+ 
+## Logging
+ 
+- No f-strings in log calls; use lazy args: `logger.info("Sync finished: folder=%s files=%d", folder, count)`.
+- `error` means someone must act. Expected or recoverable conditions (a retry, an unreachable host that comes back) are `warning`.
+- Keep logs low-noise: no per-iteration `info` inside loops.
+- Use qualified keys (`folder_name`, `host_name`), never a bare `name`.
+ 
+## Tests
+ 
+- Run with `make test` (unit and web tests, with the coverage gate at 85 %); `make test-integration` for the compose stack.
+- New code comes with its tests in the same piece of work.
+- When a test fails, consider a test bug, an implementation bug, or both. Don't assume new code is correct.
+- Fixtures take the real shape of the data, not one invented from field names, so a test can't pass by coincidence.
+- A fix is a class of problem: look for the other places it applies before closing it.
+- `filterwarnings = ["error"]`: a deprecation warning fails the test. Fix the cause, do not silence it.
+- A change to the rsync command gets a unit test of the exact argument list, and an integration test when it changes what arrives at the destination.
+- Test data uses names such as `nas.example` and `server.example`.
+ 
+## Dependencies and the image
+ 
+- Every dependency is pinned to an exact version (`==`) in `pyproject.toml`, a new or bumped one too; `uv.lock` is committed; `make lock-check` must pass.
+- **No new dependency without asking.** The test-only group `page` (Playwright) was accepted on 7 December 2026; item 4 was built without a new dependency.
+- The image installs no dependency group (`uv sync --no-default-groups`): `dev` and `page` are installed by default everywhere else.
+- The image is Alpine, one layer, read-only at run time, with every capability dropped but the two that reading other users' files needs. Do not add anything that needs more.
+- GitHub Actions are pinned to commit SHAs; leave them to Dependabot.
+ 
+## Git
+ 
+- Branches: `wip` (scratch) -> `develop` (publishes the `develop` image on every push) -> `main` (publishes `latest`). A tag `vX.Y` publishes `X.Y` and `X`.
+- Never commit or push without approval; show the diff and the proposed message first.
+- **Never merge into `develop` or `main`, tag, or run the Release workflow unless Eduardo asks in clear words.** People run `latest`.
+- Semantic commit messages (`feat:`, `fix:`, `docs:`, `ci:`, `build:`, `refactor:`, `style:`, `chore:`): a short title plus one paragraph that explains why.
+- Stage specific files (`git add <file>`), never `git add .`. Don't amend unless asked.
+- Commits end with a `Co-Authored-By: Claude <model> <noreply@anthropic.com>` line (decided on 7 December 2026). No "Generated with Claude" in PRs unless he says otherwise.
+- Push over SSH, `git push git@github.com:EduOnieva/remotebackups.git <branch>`: the HTTPS token of this laptop lacks the `workflow` scope, so GitHub refuses a push that touches `.github/workflows/`.
+- Never stage or commit `TOREAD.md` or anything under `.claude/`. They are the owner's own files. Do not edit `TOREAD.md`. This `CLAUDE.md` is in git: change it only when he asks.
+- `docs/proposed-changes.md` stays out of git for now: it is in `.git/info/exclude`, like `TOREAD.md` and his screenshot (decided on 7 December 2026).
+- Versions have two parts (`2.9`, `2.10`). `docs/wiki/Development.md` has the release steps.
+ 
+## Privacy
+ 
+- This repository is public. Use `nas.example`, `server.example` and the like in code, tests, examples and docs. Never a real host name, address, user name, token or e-mail.
+- Never ask Eduardo for the output of `print-config` or for his `config.yaml`, and never paste either into a file: they name his folders and hosts. `print-config --redact` hides the secrets, not the names.
+- Stay inside this repository. Never open, list or search a folder or a file on his laptop whose name says it is not for you. He keeps one on purpose.
+ 
+## Working with Eduardo
+ 
+- Plain, simple English. Short steps.
+- Check current documentation before you rely on what you remember about rsync, OpenSSH or a library. Say when a fact was read and where.
+- When he asks for something you think is a bad idea, say why once, then ask again before you do it.
+- Tell him every choice you make that he did not make himself.
+- Do not add steps, options or files that the finished product does not need.
+- A new command that changes something on disk does nothing by default and prints its plan. The flag that makes it act is `--no-dry-run`, as in every tool of his. `run-once --dry-run` is different and stays: it hands rsync's own option through.
+ 
