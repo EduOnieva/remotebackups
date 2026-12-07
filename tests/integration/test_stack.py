@@ -145,6 +145,19 @@ def test_delete_run_removes_files_gone_from_the_source(app: httpx.Client) -> Non
     assert not (DEST / "key" / "docs" / "nested" / "deep.txt").exists()
 
 
+def test_delete_run_leaves_the_backup_of_an_empty_source_alone(app: httpx.Client) -> None:
+    # A bind mount whose host path is gone looks like this: the directory exists, empty
+    (SOURCE / "emptied").mkdir(exist_ok=True)
+    write_config(Folder("docs", "/data/emptied", "/mnt/backup/key/docs"))
+
+    record = run_and_wait(app, {"delete": True})
+
+    assert record["outcome"] == "failed", record
+    folder = record["folders"][0]  # type: ignore[index]
+    assert str(folder["message"]).startswith("source directory is empty"), folder
+    assert (DEST / "key" / "docs" / "hello.txt").read_text() == "hello\n"
+
+
 def test_hard_linked_snapshots_arrive_linked_with_h(app: httpx.Client) -> None:
     snaps = SOURCE / "snaps"
     for day in ("daily.0", "daily.1"):

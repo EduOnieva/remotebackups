@@ -154,7 +154,8 @@ class SyncEngine:
                     result.status = FolderStatus.SKIPPED
                     result.message = f"run cancelled ({self._cancel_reason})"
                     continue
-                await self._sync_folder(folder, result, builder.build(folder, options), log, record)
+                command = builder.build(folder, options)
+                await self._sync_folder(folder, result, command, options, log, record)
                 self._history.save(record)
             record.outcome = self._outcome(record)
         except SshSetupError as exc:
@@ -195,6 +196,7 @@ class SyncEngine:
         folder: FolderConfig,
         result: FolderResult,
         command: RsyncCommand,
+        options: RunOptions,
         log: RunLog,
         record: RunRecord,
     ) -> None:
@@ -205,6 +207,17 @@ class SyncEngine:
         if not _source_exists(folder):
             result.status = FolderStatus.FAILED
             result.message = "source directory not found inside the container"
+            result.finished_at = self._clock.now()
+            log.event("ERROR", f"Folder {folder.name}: {result.message}")
+            return
+        # A bind mount whose host path vanished shows up as an empty directory, and --delete
+        # would then make the backup match it: empty
+        if options.delete and folder.allow_delete and not options.dry_run and _is_empty(folder):
+            result.status = FolderStatus.FAILED
+            result.message = (
+                "source directory is empty inside the container; --delete would empty the "
+                "backup, so rsync was not started"
+            )
             result.finished_at = self._clock.now()
             log.event("ERROR", f"Folder {folder.name}: {result.message}")
             return
@@ -283,3 +296,7 @@ def try_run_lock(runs_dir: Path) -> IO[str] | None:
 
 def _source_exists(folder: FolderConfig) -> bool:
     return Path(folder.source).is_dir()
+
+
+def _is_empty(folder: FolderConfig) -> bool:
+    return next(Path(folder.source).iterdir(), None) is None

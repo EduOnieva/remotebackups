@@ -9,6 +9,7 @@
 
 ### Fixed
 - `run-once` started beside an active run marked that run *aborted* on disk and wrote "Run aborted" into its log while it went on. Runs still marked running are now closed as aborted only by a process that holds the run lock, at the service's start and in `run-once`; a `run-once` that finds the lock taken exits 1 without recording anything.
+- A run with `--delete` emptied the backup of a folder whose source directory was empty, which is what a bind mount whose host path is gone looks like. Such a folder now fails with "source directory is empty" before rsync starts. Runs without `--delete` and dry runs are unchanged. The Operations page said this case was caught; it was not.
 
 ## 2.9 - 2026-11-14
 

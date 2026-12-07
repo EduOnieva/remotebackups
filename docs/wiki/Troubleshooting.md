@@ -118,6 +118,12 @@ Often the destination ran out of space, or the remote rsync died. The lines abov
 The folder's `source:` does not exist in the container: the bind mount is missing or its
 host path is wrong. The Folders card shows a *source missing* chip for it.
 
+**`source directory is empty inside the container; --delete would empty the backup, so rsync was not started`**
+A run with `--delete` found the folder's source empty. Usually the bind mount's host path is
+wrong or the disk behind it is not mounted, so Docker created an empty directory; fix the
+mount. If the folder really is empty and its backup should be emptied too, delete the
+files on the destination by hand.
+
 **`run ... is already active`** (409) and **`Scheduled run skipped: run ... is still active`**
 One run at a time. Wait for it or press Stop.
 

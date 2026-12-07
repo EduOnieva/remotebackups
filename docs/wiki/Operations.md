@@ -13,7 +13,10 @@ Before the first folder the run takes a lock in `/config/runs`, copies the key i
 runtime directory and writes the ssh config. Each folder's rsync output goes to the run's
 log as it arrives, and its `--stats` block is parsed into the files and bytes the UI shows.
 A folder whose source directory is missing inside the container fails without starting
-rsync, so a bind mount that silently became an empty directory is caught.
+rsync. A bind mount whose host path is gone can also show up as an empty directory: a run
+without `--delete` then copies nothing, and a run with `--delete` fails that folder without
+starting rsync, since it would empty the folder's backup. A dry run still lists what it would
+delete.
 
 Only one run at a time. Starting a second one answers 409, and a scheduled run that finds
 another run active is skipped with a warning, never queued.

@@ -82,6 +82,7 @@ async def test_scheduled_run_passes_delete_and_timeout(
 ) -> None:
     args_file = tmp_path / "rsync-args"
     fake_bin.configure(rsync_args_file=str(args_file))
+    fill_sources(tmp_path)
 
     await engine.start(RunTrigger.SCHEDULED, RunOptions(delete=True, rsync_timeout=3600))
     record = await engine.wait()
@@ -90,6 +91,51 @@ async def test_scheduled_run_passes_delete_and_timeout(
     argv = json.loads(args_file.read_text().splitlines()[0])
     assert "--delete" in argv
     assert "--timeout=3600" in argv
+
+
+def fill_sources(tmp_path: Path) -> None:
+    """make_config's sources start empty; a real one holds files."""
+    for source in (tmp_path / "data").iterdir():
+        (source / "file.txt").write_text("content\n")
+
+
+async def test_delete_run_refuses_a_folder_whose_source_is_empty(
+    engine: SyncEngine, history: RunHistory, fake_bin: FakeBinaries, tmp_path: Path
+) -> None:
+    args_file = tmp_path / "rsync-args"
+    fake_bin.configure(rsync_args_file=str(args_file))
+    (tmp_path / "data" / "photos" / "img.jpg").write_text("jpeg\n")  # docs stays empty
+
+    await engine.start(RunTrigger.MANUAL, RunOptions(delete=True))
+    record = await engine.wait()
+
+    assert record is not None
+    assert record.outcome is RunOutcome.COMPLETED_WITH_ERRORS
+    docs, photos = record.folders
+    assert docs.status is FolderStatus.FAILED
+    assert docs.message is not None and docs.message.startswith("source directory is empty")
+    assert photos.status is FolderStatus.OK
+    calls = [json.loads(line) for line in args_file.read_text().splitlines()]
+    assert [c[-1] for c in calls] == ["backup@10.0.0.9:/mnt/backup/photos/"]
+    assert (
+        "[ERROR] Folder docs: source directory is empty" in history.log_path(record.id).read_text()
+    )
+
+
+@pytest.mark.parametrize(
+    "options", [RunOptions(), RunOptions(delete=True, dry_run=True)], ids=["no-delete", "dry-run"]
+)
+async def test_an_empty_source_is_copied_when_nothing_can_be_deleted(
+    engine: SyncEngine, fake_bin: FakeBinaries, tmp_path: Path, options: RunOptions
+) -> None:
+    args_file = tmp_path / "rsync-args"
+    fake_bin.configure(rsync_args_file=str(args_file))
+
+    await engine.start(RunTrigger.MANUAL, options)
+    record = await engine.wait()
+
+    assert record is not None and record.outcome is RunOutcome.COMPLETED
+    assert len(args_file.read_text().splitlines()) == 2
 
 
 async def test_dry_run_is_passed_to_rsync_and_recorded(
