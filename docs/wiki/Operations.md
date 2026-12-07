@@ -99,7 +99,9 @@ the runtime directory cannot be written).
 Everything the container owns is under `/config`: `config.yaml`, `ssh/known_hosts` with the
 pinned host key, `runs/` with the history, and the optional `custom.css` and `custom.js`.
 Copy that directory and the container is disposable. The private key is not in it; it lives
-wherever you mounted it from.
+wherever you mounted it from. With `docker-compose.tailscale.yaml`, the host's `config/` also
+holds `tailscale/`, the sidecar's login to your tailnet: keep every copy of it as private as
+the key.
 
 Moving to another server: copy `/config`, mount the same key, start the same compose file.
 The pinned host key is still valid because it is the destination's, not the server's.

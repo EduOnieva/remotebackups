@@ -33,6 +33,11 @@ directory with mode 0600, so
 it does not matter how the file is owned or protected on the host, and nothing in `/config`
 ever holds it.
 
+Keep the key file outside every folder you back up, or every run copies it to the
+destination. If it has to stay inside one, add it to that folder's `excludes:` as a path from
+the folder's top: for a folder mounted from `/home/you`, the key `/home/you/.ssh/remotebackups`
+is `/.ssh/remotebackups`.
+
 ## Direct destination
 
 A destination on your LAN, or a host your server already reaches through a VPN. This is the

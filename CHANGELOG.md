@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The Installation page says to keep the SSH key outside the folders you back up, or to exclude it, since a key inside a source folder is copied to the destination by every run. The Operations page adds that the Tailscale compose file keeps the sidecar's tailnet login under `config/`, so a copy of that folder needs the same care.
+
 ## 2.9 - 2026-11-14
 
 ### Changed
