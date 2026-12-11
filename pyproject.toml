@@ -21,7 +21,7 @@ dependencies = [
     "jinja2==3.1.6",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.3",
-    "pyyaml==6.0.3",
+    "pyyaml==6.0.4",
     "uvicorn==0.54.0",
     "websocket-client==1.9.2",
 ]
@@ -34,15 +34,15 @@ remotebackups = "remotebackups.cli:main"
 
 [dependency-groups]
 dev = [
-    "httpx==0.28.1",
+    "httpx==0.29.0",
     "mypy==2.4.1",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "pytest-cov==7.1.0",
     "ruff==0.17.6",
-    "types-croniter==6.2.4.20261118",
-    "types-pyyaml==6.0.12.20261113",
-    "zizmor==1.32.0",
+    "types-croniter==6.2.4.20261122",
+    "types-pyyaml==6.0.12.20261122",
+    "zizmor==1.33.1",
 ]
 # Browser tests of the page (make test-page); manylinux wheels only, so never in an Alpine image
 page = [
