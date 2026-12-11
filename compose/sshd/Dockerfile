@@ -1,5 +1,5 @@
 # A destination host for the integration stack: sshd + rsync, a key user and a password user.
-FROM alpine:3.24.3
+FROM alpine:3.24.4
 RUN apk add --no-cache openssh-server rsync \
     && adduser -D -u 1000 -s /bin/sh backup \
     && adduser -D -u 1001 -s /bin/sh pwuser \
