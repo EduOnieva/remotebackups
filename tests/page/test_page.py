@@ -434,3 +434,62 @@ def test_without_a_login_there_is_no_name_and_no_sign_out(page: Page, server: st
     expect(page.locator("#state")).to_have_text("No run yet")
     expect(page.locator("#who")).to_be_hidden()
     expect(page.locator("#sign-out")).to_be_hidden()
+
+
+def test_the_runs_table_shows_ten_runs_a_page(page: Page, server: str, harness: Harness) -> None:
+    ids = [harness.finished_run().id for _ in range(23)][::-1]  # newest first
+    page.goto(server)
+    page.locator("#runs-card summary").click()
+    rows = page.locator("#runs tbody tr")
+
+    expect(rows).to_have_count(10)
+    expect(page.locator("#runs-range")).to_have_text("1\u201310 of 23")
+    expect(page.locator("#runs-newer")).to_be_disabled()
+    assert rows.first.get_attribute("data-id") == ids[0]
+
+    page.locator("#runs-older").click()
+    expect(page.locator("#runs-range")).to_have_text("11\u201320 of 23")
+    expect(rows.first).to_have_attribute("data-id", ids[10])
+
+    page.locator("#runs-older").click()
+    expect(rows).to_have_count(3)
+    expect(page.locator("#runs-range")).to_have_text("21\u201323 of 23")
+    expect(page.locator("#runs-older")).to_be_disabled()
+    # An old run opens like any other
+    rows.last.click()
+    expect(page.locator("#log-title a")).to_have_attribute(
+        "href", f"/api/runs/{ids[22]}/log/download"
+    )
+
+    page.locator("#runs-newer").click()
+    expect(page.locator("#runs-range")).to_have_text("11\u201320 of 23")
+
+
+def test_a_short_history_has_no_pager(page: Page, server: str, harness: Harness) -> None:
+    for _ in range(10):
+        harness.finished_run()
+    page.goto(server)
+    page.locator("#runs-card summary").click()
+
+    expect(page.locator("#runs tbody tr")).to_have_count(10)
+    expect(page.locator("#runs-pager")).to_be_hidden()
+
+
+def test_a_run_that_starts_does_not_pull_a_reader_off_an_old_page(
+    page: Page, server: str, harness: Harness
+) -> None:
+    ids = [harness.finished_run().id for _ in range(15)][::-1]
+    page.goto(server)
+    page.locator("#runs-card summary").click()
+    page.locator("#runs-older").click()
+    rows = page.locator("#runs tbody tr")
+    expect(rows).to_have_count(5)
+    rows.first.click()  # reading an old run: the page is pinned to it
+
+    start_run(page, server)
+
+    expect(page.locator("#toast")).to_contain_text("started")
+    expect(page.locator("#runs-range")).to_have_text("11\u201316 of 16")
+    expect(page.locator("#log-title a")).to_have_attribute(
+        "href", f"/api/runs/{ids[10]}/log/download"
+    )

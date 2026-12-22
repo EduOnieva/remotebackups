@@ -3,6 +3,7 @@
 const $ = (id) => document.getElementById(id);
 const STATUS_INTERVAL_MS = 5000;
 const RUNS_INTERVAL_MS = 15000;
+const RUNS_PER_PAGE = 10;
 const TRUENAS_INTERVAL_MS = 60000;
 // The log panel keeps this many lines in the DOM; a big rsync run prints far more
 const MAX_LOG_LINES = 2000;
@@ -13,6 +14,9 @@ let selectedRun = null;
 let liveRun = null;
 let stream = null;
 let runs = [];
+// The Runs table shows one page of the history; page 0 holds the newest
+let runsPage = 0;
+let runsTotal = 0;
 let statusTimer = null;
 let truenasLoaded = false;
 let pendingLines = [];
@@ -37,6 +41,12 @@ let instanceDeletes = true;
 const runFlags = { delete: false, dry_run: false };
 
 async function api(path, options = {}) {
+  const answer = await request(path, options);
+  return answer && answer.body;
+}
+
+// The same call with its headers kept, for the one answer whose total is in a header
+async function request(path, options = {}) {
   const response = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
   if (response.status === 204) return null;
   // The login is gone: the front page sends you on, to the provider or to the token's page
@@ -52,7 +62,7 @@ async function api(path, options = {}) {
     if (error.configInvalid) showConfigError(error.message);
     throw error;
   }
-  return body;
+  return { body, headers: response.headers };
 }
 
 function showConfigError(message) {
@@ -211,7 +221,9 @@ function renderStatus(s) {
     else if (knownCurrent !== current.id) toast(`Run ${current.id} started · select it in Runs to follow`);
   }
   if (current && liveRun === current.id) loadRunDetail(current.id);
-  if (current && knownCurrent !== current.id) { knownCurrent = current.id; loadRuns(); }
+  // A run that starts brings the first page back only while the page follows new runs; a
+  // person who paged back to read an old run stays where they are
+  if (current && knownCurrent !== current.id) { knownCurrent = current.id; if (!pinned) runsPage = 0; loadRuns(); }
   if (!current && knownCurrent) { knownCurrent = null; liveRun = null; loadRuns(); }
 }
 
@@ -386,11 +398,30 @@ async function loadRunDetail(runId) {
 
 async function loadRuns() {
   try {
-    runs = await api("/api/runs?limit=50");
+    const answer = await request(`/api/runs?limit=${RUNS_PER_PAGE}&offset=${runsPage * RUNS_PER_PAGE}`);
+    runs = answer.body;
+    runsTotal = Number(answer.headers.get("X-Total-Count")) || runs.length;
+    // The history shrank under this page (old runs pruned, history cleared): show its last page
+    const lastPage = Math.max(0, Math.ceil(runsTotal / RUNS_PER_PAGE) - 1);
+    if (runsPage > lastPage) { runsPage = lastPage; return loadRuns(); }
     renderRuns();
+    renderRunsPager();
     // On load, the most recent run's log is what people came to see
     if (!selectedRun && !liveRun && runs.length) showRun(runs[0].id);
   } catch (e) { report(e); }
+}
+
+function renderRunsPager() {
+  $("runs-pager").hidden = runsTotal <= RUNS_PER_PAGE;
+  const first = runsPage * RUNS_PER_PAGE + 1;
+  $("runs-range").textContent = `${first}\u2013${first + runs.length - 1} of ${runsTotal}`;
+  $("runs-newer").disabled = runsPage === 0;
+  $("runs-older").disabled = first + runs.length - 1 >= runsTotal;
+}
+
+function turnRunsPage(step) {
+  runsPage = Math.max(0, runsPage + step);
+  loadRuns();
 }
 
 async function loadFolders() {
@@ -712,7 +743,7 @@ async function stopRun() {
 
 async function clearHistory() {
   if (!confirm("Delete all run records and logs?")) return;
-  try { await api("/api/runs", { method: "DELETE" }); selectedRun = null; resetLog(null); await loadRuns(); await loadStatus(); }
+  try { await api("/api/runs", { method: "DELETE" }); selectedRun = null; runsPage = 0; resetLog(null); await loadRuns(); await loadStatus(); }
   catch (e) { report(e); }
 }
 
@@ -731,6 +762,8 @@ $("notify-test").onclick = sendTestMessage;
 $("schedule-pause").onclick = () => setSchedulePaused(!schedulePaused);
 $("log").addEventListener("scroll", onLogScroll);
 $("jump").onclick = () => { $("log").scrollTop = $("log").scrollHeight; };
+$("runs-newer").onclick = () => turnRunsPage(-1);
+$("runs-older").onclick = () => turnRunsPage(1);
 // The button sits inside a <summary>; without preventDefault the click would also fold the card
 $("clear").onclick = (e) => { e.preventDefault(); clearHistory(); };
 

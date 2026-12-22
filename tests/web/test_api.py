@@ -586,3 +586,22 @@ async def test_a_locked_instance_says_so_and_refuses_a_run_with_delete(
     )
     assert harness.engine.starts == []
     assert (await client.post("/api/runs", json={})).status_code == 202
+
+
+async def test_runs_can_be_asked_for_in_pages_with_the_total_in_a_header(
+    client: AsyncClient, harness: Harness
+) -> None:
+    ids = [harness.finished_run().id for _ in range(5)][::-1]  # newest first
+
+    first = await client.get("/api/runs?limit=2")
+    assert [r["id"] for r in first.json()] == ids[:2]
+    assert first.headers["X-Total-Count"] == "5"
+    assert isinstance(first.json(), list), "the answer stays a plain list"
+
+    second = await client.get("/api/runs?limit=2&offset=2")
+    assert [r["id"] for r in second.json()] == ids[2:4]
+    assert second.headers["X-Total-Count"] == "5"
+
+    assert (await client.get("/api/runs?limit=2&offset=4")).json()[0]["id"] == ids[4]
+    assert (await client.get("/api/runs?offset=99")).json() == []
+    assert (await client.get("/api/runs?offset=-1")).status_code == 422

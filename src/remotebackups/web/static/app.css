@@ -92,6 +92,9 @@ th.row-actions, td.row-actions { text-align: center; width: 1%; white-space: now
 td.row-actions { padding-top: 4px; padding-bottom: 4px; }
 td.row-actions button + button { margin-left: 6px; }
 #folders-notice { margin: 0 0 10px; }
+.pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+/* display: flex would win over the hidden attribute */
+.pager[hidden] { display: none; }
 tbody tr { cursor: pointer; }
 tbody tr:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 tbody tr.selected { background: color-mix(in srgb, var(--accent) 16%, transparent); }

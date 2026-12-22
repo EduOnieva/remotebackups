@@ -119,7 +119,7 @@ through Tailscale, or a machine on your LAN.
 The page shows the current state with progress during a run, the last and next run, whether
 the destination is reachable (with a **Check now** button), the TrueNAS card when enabled, the
 log of the selected run with a folded table of what happened to each of its folders, and the history
-of runs and the configured folders in two cards that fold. The log follows new lines while you
+of runs, ten a page, and the configured folders in two cards that fold. The log follows new lines while you
 are at the bottom and offers a "jump to bottom" pill when you scroll up; the file name in its
 title downloads the whole file. A run you selected stays on screen when a scheduled run
 starts; click the new run to follow it. Buttons: **Run**, with the `--delete` and

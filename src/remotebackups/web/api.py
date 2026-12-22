@@ -245,9 +245,16 @@ async def cancel_run(request: Request) -> RunAccepted:
 
 @router.get("/runs", response_model=list[RunSummary])
 async def list_runs(
-    request: Request, limit: Annotated[int, Query(ge=1, le=500)] = 20
+    request: Request,
+    response: Response,
+    limit: Annotated[int, Query(ge=1, le=500)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[RunSummary]:
-    return [RunSummary.from_record(r) for r in services(request).history.list_runs(limit)]
+    """Run summaries, newest first. `offset` skips the newest ones, and `X-Total-Count` says
+    how many there are in all, so a caller can page; the answer itself stays a plain list."""
+    history = services(request).history
+    response.headers["X-Total-Count"] = str(history.count())
+    return [RunSummary.from_record(r) for r in history.list_runs(limit, offset)]
 
 
 @router.delete("/runs", status_code=204, response_class=Response, dependencies=mutating)

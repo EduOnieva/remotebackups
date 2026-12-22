@@ -174,7 +174,10 @@ lines on screen; the file name in the log title downloads the whole file. A sing
 capped at `history.max_log_bytes` (50 MiB); past it rsync lines are counted, not stored.
 
 Records older than `history.keep_days` (40) are deleted at startup and after every run.
-**Clear history** deletes everything at once, when no run is active.
+**Clear history** deletes everything at once, when no run is active. There is no limit by
+number. The Runs card shows ten runs a page, the newest first, with **Newer** and **Older**
+under the table; a run that starts brings the first page back, unless you are reading an
+older run you clicked.
 
 ## The CLI
 

@@ -40,9 +40,13 @@ class RunHistory:
             return None
         return RunRecord.model_validate_json(path.read_text(encoding="utf-8"))
 
-    def list_runs(self, limit: int | None = None) -> list[RunRecord]:
-        """Newest first."""
-        paths = sorted(self._dir.glob("*.json"), reverse=True)
+    def count(self) -> int:
+        """How many runs the history holds."""
+        return sum(1 for _ in self._dir.glob("*.json"))
+
+    def list_runs(self, limit: int | None = None, offset: int = 0) -> list[RunRecord]:
+        """Newest first; `offset` skips that many of the newest, for the page after the first."""
+        paths = sorted(self._dir.glob("*.json"), reverse=True)[offset:]
         if limit is not None:
             paths = paths[:limit]
         records = []

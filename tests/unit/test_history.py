@@ -145,3 +145,20 @@ def test_the_last_good_run_is_a_real_one_with_no_failed_folder(
     )
     found = history.last_good()
     assert found is not None and found.id == warned.id
+
+
+def test_runs_are_listed_in_pages_newest_first(tmp_path: Path, clock: FakeClock) -> None:
+    history = RunHistory(tmp_path, clock)
+    assert history.count() == 0
+    ids = []
+    for _ in range(5):
+        clock.advance(60)
+        ids.append(record(history, clock).id)
+    newest_first = ids[::-1]
+
+    assert history.count() == 5, "the logs beside the records are not counted"
+    assert [r.id for r in history.list_runs(limit=2)] == newest_first[:2]
+    assert [r.id for r in history.list_runs(limit=2, offset=2)] == newest_first[2:4]
+    assert [r.id for r in history.list_runs(limit=2, offset=4)] == newest_first[4:]
+    assert history.list_runs(limit=2, offset=10) == []
+    assert [r.id for r in history.list_runs()] == newest_first

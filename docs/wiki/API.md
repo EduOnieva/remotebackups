@@ -31,7 +31,7 @@ curl -X POST -H 'Content-Type: application/json' http://remotebackups:8080/api/r
 | `POST /api/runs/current/cancel` | Stop the active run. 202, or 404 when none is active |
 | `POST /api/notify/test` | Send a test message to the webhook (`NOTIFY_URL`). 204, 400 when none is set, 502 with the reason when it was not delivered |
 | `POST /api/remote/check` | Probe the SSH login now; answers like the `remote` object of the status. 409 while a run is active |
-| `GET /api/runs?limit=20` | Run summaries, newest first, up to 500 |
+| `GET /api/runs?limit=20&offset=0` | Run summaries, newest first, up to 500 a call. `offset` skips that many of the newest, and the header `X-Total-Count` says how many runs there are, so a caller can page; the answer stays a list |
 | `GET /api/runs/{id}` | One run with its per-folder results and rsync statistics |
 | `GET /api/runs/{id}/log` | The log as text. `offset` and `max_bytes` (up to 1 MiB) read a chunk; `tail` reads the last N bytes from a line start |
 | `GET /api/runs/{id}/log/download` | The whole log file as a download; 404 when the run has no log |
