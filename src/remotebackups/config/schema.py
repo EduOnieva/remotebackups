@@ -304,6 +304,8 @@ class HistoryConfig(StrictModel):
 
 
 class Config(StrictModel):
+    # The instance's lock, from the environment only (ALLOW_DELETE): false means it never deletes
+    allow_delete: bool = True
     remote: RemoteConfig = Field(default_factory=RemoteConfig)
     schedule: ScheduleConfig = Field(default_factory=ScheduleConfig)
     rsync: RsyncConfig = Field(default_factory=RsyncConfig)
@@ -323,6 +325,13 @@ class Config(StrictModel):
             if folder.name in seen:
                 raise ValueError(f"folder name '{folder.name}' is used more than once")
             seen.add(folder.name)
+            # A folder's own allow_delete: true is only overruled by the lock; mirror demands
+            # what the lock forbids, so the two cannot stand together
+            if folder.mirror and not self.allow_delete:
+                raise ValueError(
+                    f"folder '{folder.name}' has mirror: true, but this instance never deletes "
+                    "(ALLOW_DELETE=false)"
+                )
         if self.enabled_folders:
             missing = [
                 variable

@@ -89,6 +89,37 @@ def test_delete_asks_first_and_a_refusal_starts_nothing(
     expect(page.locator("#opt-delete")).to_be_disabled()
 
 
+def test_a_locked_instance_has_no_delete_toggle_and_says_so_once(
+    page: Page, server: str, harness: Harness
+) -> None:
+    docs, photos = harness.config.folders
+    harness.config = harness.config.model_copy(
+        update={
+            "allow_delete": False,
+            "folders": [docs.model_copy(update={"allow_delete": False}), photos],
+        }
+    )
+    page.goto(server)
+
+    expect(page.locator("#state")).to_have_text("No run yet")
+    expect(page.locator("#opt-delete")).to_be_hidden()
+    expect(page.locator("#opt-dry-run")).to_be_visible()
+    page.locator("#folders-card summary").click()
+    expect(page.locator("#folders-locked")).to_contain_text("This instance never deletes")
+    # One line for the instance instead of a chip on every row
+    expect(page.locator("#folders .badge", has_text="no delete")).to_have_count(0)
+
+
+def test_an_instance_that_may_delete_shows_the_toggle_and_no_notice(
+    page: Page, server: str
+) -> None:
+    page.goto(server)
+    expect(page.locator("#state")).to_have_text("No run yet")
+    expect(page.locator("#opt-delete")).to_be_visible()
+    page.locator("#folders-card summary").click()
+    expect(page.locator("#folders-locked")).to_be_hidden()
+
+
 def test_a_dry_run_with_delete_does_not_ask(page: Page, server: str, harness: Harness) -> None:
     page.goto(server)
     page.locator("#opt-delete").click()

@@ -98,6 +98,8 @@ class StatusResponse(BaseModel):
     truenas_enabled: bool
     # NOTIFY_URL is set, so the page offers a test message
     notify: bool
+    # False: the instance is locked against deleting (ALLOW_DELETE), and the page has no toggle
+    allow_delete: bool
     dark_theme: bool
     locale: str | None
     clock: str

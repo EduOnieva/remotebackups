@@ -86,6 +86,7 @@ services:
       # - REMOTE_PORT=22
       # - FILE__TRUENAS_API_KEY=/run/secrets/truenas_key   # the TrueNAS card is on when a key is set
       # - SSH_PASSWORD=                   # password auth instead of a key (not recommended)
+      # - ALLOW_DELETE=false              # lock: this instance never deletes at the destination
     logging:
       driver: json-file
       options:

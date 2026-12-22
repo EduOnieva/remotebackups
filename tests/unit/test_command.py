@@ -1,5 +1,5 @@
 from remotebackups.config.schema import FolderConfig, Ownership, RemoteConfig, RsyncConfig
-from remotebackups.sync.command import RsyncCommandBuilder
+from remotebackups.sync.command import RsyncCommandBuilder, deletes
 from remotebackups.sync.models import RunOptions
 
 SSH = ["ssh", "-F", "/run/remotebackups/ssh/config"]
@@ -142,3 +142,21 @@ def test_display_is_a_shell_line() -> None:
         FOLDER, RunOptions()
     )
     assert "'--exclude=a b'" in command.display()
+
+
+def test_under_the_instances_lock_no_command_carries_delete() -> None:
+    asked = RunOptions(delete=True)
+    assert deletes(FOLDER, asked) is True
+    assert deletes(FOLDER, asked, allowed=False) is False
+    # mirror cannot be configured under the lock; the rule holds all the same
+    assert deletes(MIRROR, RunOptions(), allowed=False) is False
+
+    locked = RsyncCommandBuilder(RsyncConfig(excludes=[]), REMOTE, SSH, allow_delete=False)
+    assert locked.build(FOLDER, asked).argv == [
+        "rsync",
+        "-a", "-v", "-z", "--partial", "--stats",
+        "--no-owner", "--no-group",
+        "-e", "ssh -F /run/remotebackups/ssh/config",
+        "/data/docs/",
+        "backup@10.0.0.9:/mnt/backup/docs/",
+    ]  # fmt: skip

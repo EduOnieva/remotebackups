@@ -27,7 +27,7 @@ curl -X POST -H 'Content-Type: application/json' http://remotebackups:8080/api/r
 | `GET /api/folders` | The configured folders: enabled, paused, `allow_delete`, `mirror`, whether the source exists |
 | `PUT /api/folders/{name}` | Body `{"paused": true}` or `false`; answers the folder as `GET /api/folders` lists it. 409 while a run is active, 400 for a folder disabled in the file, 404 for an unknown one |
 | `PUT /api/schedule` | Body `{"paused": true}` or `false`: skip scheduled runs until the container restarts. Answers `{"cron": "30 2 * * 1", "paused": true, "next_run_at": "..."}`. 400 when there is no schedule |
-| `POST /api/runs` | Start a run; body `{"delete": false, "dry_run": false, "folders": ["documents"]}`, all optional. 202 with the run id, 409 while a run is active, 400 for an unknown folder or an invalid configuration |
+| `POST /api/runs` | Start a run; body `{"delete": false, "dry_run": false, "folders": ["documents"]}`, all optional. 202 with the run id, 409 while a run is active, 400 for an unknown folder, an invalid configuration, or `"delete": true` on an instance locked with `ALLOW_DELETE=false` |
 | `POST /api/runs/current/cancel` | Stop the active run. 202, or 404 when none is active |
 | `POST /api/notify/test` | Send a test message to the webhook (`NOTIFY_URL`). 204, 400 when none is set, 502 with the reason when it was not delivered |
 | `POST /api/remote/check` | Probe the SSH login now; answers like the `remote` object of the status. 409 while a run is active |
@@ -73,11 +73,16 @@ which answers 400 with the same text; `/healthz`, the run history and the logs k
   },
   "truenas_enabled": true,
   "notify": true,
+  "allow_delete": true,
   "dark_theme": true, "locale": "en-GB", "clock": "24h",
   "version": "2.11", "started_at": "2026-11-01T11:38:02Z",
   "signed_in": {"name": "alex", "via": "provider"}
 }
 ```
+
+`allow_delete` is false when the instance is locked against deleting with
+`ALLOW_DELETE=false`; `POST /api/runs` with `"delete": true` then answers 400, and
+`allow_delete` of every folder in `GET /api/folders` is false too.
 
 `signed_in` is null when no login is set up. `via` is `provider`, `token` or `read token`;
 `name` is the person's name from the provider and null for a token.

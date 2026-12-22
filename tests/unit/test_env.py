@@ -209,3 +209,9 @@ def test_short_secrets_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("WEB_SESSION_SECRET", "too-short")
     with pytest.raises(ValidationError, match="at least 32 characters"):
         EnvSettings()
+
+
+def test_the_lock_on_deleting_is_open_unless_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert EnvSettings().allow_delete is True
+    monkeypatch.setenv("ALLOW_DELETE", "false")
+    assert EnvSettings().allow_delete is False

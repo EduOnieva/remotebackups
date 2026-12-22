@@ -10,6 +10,7 @@ from remotebackups.config.paused import Pauses
 from remotebackups.notify import NotifyError
 from remotebackups.paths import ConfigPaths
 from remotebackups.sync import (
+    DeleteNotAllowedError,
     FolderResult,
     FolderStatus,
     RunAlreadyActiveError,
@@ -64,6 +65,8 @@ class FakeEngine:
     async def start(self, trigger: RunTrigger, options: RunOptions) -> RunRecord:
         if self.current is not None:
             raise RunAlreadyActiveError(self.current.id)
+        if options.delete and not self._config.allow_delete:
+            raise DeleteNotAllowedError
         names = {f.name for f in self._config.enabled_folders}
         unknown = [n for n in options.folders or [] if n not in names]
         if unknown:

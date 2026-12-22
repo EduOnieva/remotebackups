@@ -51,6 +51,10 @@ previews a deletion: rsync lists what it would delete and touches nothing. The p
 before a run with the `--delete` toggle; it does not ask for a folder with `mirror: true`,
 whose every run deletes because `config.yaml` says so.
 
+With `ALLOW_DELETE=false` in the environment the instance is locked against deleting: the
+`--delete` row of the table is "never" in both columns, the page shows no `--delete` toggle,
+and a run that asks for it is refused instead of being started without it.
+
 A dry run's log ends with a count for each folder and a total, so nobody has to count
 lines:
 

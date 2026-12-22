@@ -53,6 +53,19 @@ so `rsync.options`, `rsync.extra_options` and a folder's `extra_options` refuse 
 bundle such as `-avn`). Remove the flag; use the toggles, `run-once --delete` or
 `schedule.rsync_timeout` instead, and a folder's `mirror: true` for `--delete` on every run.
 
+**`this instance never deletes (ALLOW_DELETE=false); start the run without --delete`** (400, or exit 2 from `run-once`)
+The instance is locked against deleting in its environment. A run that asks for `--delete`
+is refused rather than started without it, so nobody believes a deletion happened. Start
+the run without `--delete`, or take `ALLOW_DELETE=false` out of the compose file.
+
+**`config: folder 'documents' has mirror: true, but this instance never deletes (ALLOW_DELETE=false)`**
+`mirror: true` demands a deletion on every run, and the lock forbids every deletion. Take
+one of the two away. A folder's `allow_delete: true` is fine under the lock: it only permits.
+
+**`allow_delete: lives in the environment only: set ALLOW_DELETE, and take the key out of config.yaml`**
+`allow_delete` at the top of `config.yaml`, outside a folder entry. The instance's lock is
+the variable; in the file the word belongs to a folder entry only.
+
 **`folders[0]: mirror: true and allow_delete: false contradict each other`**
 One says every run of the folder deletes, the other that none may. Remove one of the two.
 

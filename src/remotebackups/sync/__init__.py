@@ -1,6 +1,7 @@
 """The sync engine: build rsync commands, run them, record what happened."""
 
 from remotebackups.sync.engine import (
+    DeleteNotAllowedError,
     RunAlreadyActiveError,
     SyncEngine,
     UnknownFolderError,
@@ -20,6 +21,7 @@ from remotebackups.sync.ssh import SshSetup, SshSetupError
 from remotebackups.sync.stats import dry_run_counts
 
 __all__ = [
+    "DeleteNotAllowedError",
     "FolderResult",
     "FolderStatus",
     "RunAlreadyActiveError",

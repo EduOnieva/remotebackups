@@ -104,6 +104,9 @@ class EnvSettings(BaseSettings):
     oidc_group: str | None = None
     # Unset: a new key at every start, so a restart signs everyone out
     web_session_secret: SecretStr | None = None
+    # The instance's lock on deleting: false means no run ever passes --delete. It lives here,
+    # out of the page's reach, since the page may edit all of config.yaml (web/settings.py)
+    allow_delete: bool = True
     log_level: str = "INFO"
     tz: str = "Etc/UTC"
 

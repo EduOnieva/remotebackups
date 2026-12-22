@@ -47,6 +47,15 @@ class UnknownFolderError(ValueError):
         self.names = names
 
 
+class DeleteNotAllowedError(ValueError):
+    """A run was asked to delete on an instance that is locked against it."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "this instance never deletes (ALLOW_DELETE=false); start the run without --delete"
+        )
+
+
 class SyncEngine:
     """Starts runs in the background and reports on the active one.
 
@@ -89,6 +98,8 @@ class SyncEngine:
         if self._current is not None:
             raise RunAlreadyActiveError(self._current.id)
         config = self._config_provider()
+        if options.delete and not config.allow_delete:
+            raise DeleteNotAllowedError
         folders = self._select_folders(config, options)
         record = RunRecord(
             id=self._history.new_run_id(),
@@ -151,7 +162,9 @@ class SyncEngine:
             if lock is None:
                 raise SshSetupError("another process holds the run lock; is run-once active?")
             ssh = await asyncio.to_thread(SshSetup(self._paths, config.remote).prepare)
-            builder = RsyncCommandBuilder(config.rsync, config.remote, ssh.command, ssh.password)
+            builder = RsyncCommandBuilder(
+                config.rsync, config.remote, ssh.command, ssh.password, config.allow_delete
+            )
             for folder, result in zip(folders, record.folders, strict=True):
                 if self._cancel_reason:
                     result.status = FolderStatus.SKIPPED
@@ -160,7 +173,8 @@ class SyncEngine:
                 command = builder.build(folder, options)
                 log.folder = folder.name
                 try:
-                    await self._sync_folder(folder, result, command, options, log, record)
+                    guarded = deletes(folder, options, config.allow_delete) and not options.dry_run
+                    await self._sync_folder(folder, result, command, guarded, log, record)
                 finally:
                     log.folder = None
                 self._history.save(record)
@@ -213,10 +227,12 @@ class SyncEngine:
         folder: FolderConfig,
         result: FolderResult,
         command: RsyncCommand,
-        options: RunOptions,
+        deleting: bool,
         log: RunLog,
         record: RunRecord,
     ) -> None:
+        """Copy one folder. `deleting` says that this rsync will really delete: the command
+        carries --delete and the run is not a dry run."""
         result.started_at = self._clock.now()
         result.status = FolderStatus.RUNNING
         self._history.save(record)
@@ -233,7 +249,7 @@ class SyncEngine:
             return
         # A bind mount whose host path vanished shows up as an empty directory, and --delete
         # would then make the backup match it: empty
-        if deletes(folder, options) and not options.dry_run and _is_empty(folder):
+        if deleting and _is_empty(folder):
             result.status = FolderStatus.FAILED
             result.message = (
                 "source directory is empty inside the container; --delete would empty the "

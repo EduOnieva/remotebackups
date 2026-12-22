@@ -31,6 +31,7 @@ ENV_VARS = (
     "OIDC_SESSION_HOURS",
     "OIDC_GROUP",
     "LOG_LEVEL",
+    "ALLOW_DELETE",
     "TZ",
     "REMOTE_HOST",
     "REMOTE_USER",

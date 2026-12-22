@@ -46,6 +46,7 @@ docker exec remotebackups remotebackups print-config --redact  # the file's part
 | `TRUENAS_USERNAME` | | The API key's user. Set it on TrueNAS 25.04 and later: the card then logs in with `auth.login_ex`; without it, with the older method that TrueNAS removes in release 28 |
 | `TRUENAS_VERIFY_TLS` | `false` | Verify the TrueNAS certificate; home NAS boxes usually have a self-signed one |
 | `NOTIFY_URL` | | The webhook that gets a message when a backup needs attention; pass it as `FILE__NOTIFY_URL` when it carries a token. See [[Operations]] |
+| `ALLOW_DELETE` | `true` | `false` locks the instance: it never deletes. The page has no `--delete` toggle, `run-once --delete` and a run with `"delete": true` are refused, and a folder with `mirror: true` is refused when the configuration is read |
 | `WEB_TOKEN` | | When set, the page and the API want this token; 16 characters or more. Prefer `FILE__WEB_TOKEN`. See [[Networking]] |
 | `WEB_READ_TOKEN` | | A token for a dashboard card: as a Bearer token it reads `GET /api/status` and `GET /api/pool_status` and nothing else. 16 characters or more, different from `WEB_TOKEN`, and only beside `WEB_TOKEN` or the sign-in. See [[Networking]] |
 | `OIDC_ISSUER` | | The sign-in provider's issuer address, exactly as its discovery document names it; for Authentik `https://<authentik>/application/o/<application slug>/`, with the slash at the end. Everything else is read from `<issuer>.well-known/openid-configuration`. See [[Networking]] |
@@ -75,6 +76,22 @@ with a message that says what to do. `strict` refuses a host that is not already
 file. `insecure` accepts anything and is for a throwaway test, not a backup. `SSH_HOST_KEY`
 pins the key from the compose file itself and switches the policy to `strict`; the value is
 the public key as `ssh-keyscan` prints it, without the host prefix.
+
+### The lock on deleting
+
+`ALLOW_DELETE=false` says that this instance never deletes anything at the destination,
+whatever a folder or a run asks for:
+
+- the page has no `--delete` toggle;
+- `run-once --delete` and `POST /api/runs` with `"delete": true` are refused with a sentence;
+- a folder with `mirror: true` is refused when the configuration is read, since it demands
+  what the lock forbids;
+- a folder that says `allow_delete: true` is not refused, only overruled.
+
+It is the same word as the folder's `allow_delete`, one level up: the folder's switch can
+only take away, and `false` on a folder still protects that folder on an instance that may
+delete. The lock is a variable and not a key of the file on purpose: the page can change
+the file ([[Networking]]), and a lock belongs where the page cannot reach.
 
 ## config.yaml
 

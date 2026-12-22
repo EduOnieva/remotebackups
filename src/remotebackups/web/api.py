@@ -9,10 +9,10 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 
-from remotebackups.config import ConfigError, FolderConfig
-from remotebackups.config.schema import Ownership
+from remotebackups.config import Config, ConfigError, FolderConfig
 from remotebackups.notify import NotifyError
 from remotebackups.sync import (
+    DeleteNotAllowedError,
     RunAlreadyActiveError,
     RunOptions,
     RunOutcome,
@@ -114,6 +114,7 @@ async def status(request: Request) -> StatusResponse:
         remote=_remote_info(svc, svc.remote_status()),
         truenas_enabled=svc.truenas.enabled,
         notify=config.notify.url is not None,
+        allow_delete=config.allow_delete,
         dark_theme=config.ui.dark_theme,
         locale=config.ui.locale,
         clock=config.ui.clock,
@@ -155,7 +156,7 @@ async def folders(request: Request) -> list[FolderInfo]:
     svc = services(request)
     paused = svc.pauses.folders()
     config = svc.config_provider()
-    return [_folder_info(f, paused, config.rsync.ownership) for f in config.folders]
+    return [_folder_info(f, paused, config) for f in config.folders]
 
 
 @router.put("/folders/{name}", response_model=FolderInfo, dependencies=mutating)
@@ -178,7 +179,7 @@ async def update_folder(request: Request, name: str, body: FolderUpdate) -> Fold
     logger.info(
         "Folder %s from the UI: folder_name=%s", "paused" if body.paused else "resumed", name
     )
-    return _folder_info(folder, paused, config.rsync.ownership)
+    return _folder_info(folder, paused, config)
 
 
 @router.put("/schedule", response_model=ScheduleInfo, dependencies=mutating)
@@ -197,17 +198,18 @@ async def update_schedule(request: Request, body: ScheduleUpdate) -> ScheduleInf
     return ScheduleInfo(cron=cron, paused=state.schedule, next_run_at=svc.next_run_at())
 
 
-def _folder_info(folder: FolderConfig, paused: frozenset[str], ownership: Ownership) -> FolderInfo:
+def _folder_info(folder: FolderConfig, paused: frozenset[str], config: Config) -> FolderInfo:
     return FolderInfo(
         name=folder.name,
         source=folder.source,
         destination=folder.destination,
         enabled=folder.enabled,
         paused=folder.name in paused,
-        allow_delete=folder.allow_delete,
+        # What holds for this folder in the end: its own switch under the instance's lock
+        allow_delete=folder.allow_delete and config.allow_delete,
         mirror=folder.mirror,
         source_exists=_exists(folder.source),
-        ownership=(folder.ownership or ownership).value,
+        ownership=(folder.ownership or config.rsync.ownership).value,
     )
 
 
@@ -222,7 +224,7 @@ async def start_run(request: Request, body: RunRequest | None = None) -> RunAcce
         )
     except RunAlreadyActiveError as exc:
         raise HTTPException(409, f"run {exc.run_id} is already active") from exc
-    except UnknownFolderError as exc:
+    except (UnknownFolderError, DeleteNotAllowedError) as exc:
         raise HTTPException(400, str(exc)) from exc
     except ConfigError as exc:
         raise HTTPException(400, "configuration is invalid: " + "; ".join(exc.problems)) from exc

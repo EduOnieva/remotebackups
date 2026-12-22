@@ -10,6 +10,7 @@ import pytest
 from remotebackups.config.schema import Config
 from remotebackups.paths import ConfigPaths
 from remotebackups.sync import (
+    DeleteNotAllowedError,
     FolderStatus,
     RunAlreadyActiveError,
     RunHistory,
@@ -569,3 +570,31 @@ async def test_any_other_error_is_not_retried(
     await engine.wait()
 
     assert len(args_file.read_text().splitlines()) == 1
+
+
+async def test_a_locked_instance_refuses_a_run_that_asks_to_delete(
+    paths: ConfigPaths,
+    history: RunHistory,
+    clock: FakeClock,
+    make_config: Callable[..., Config],
+    fake_bin: FakeBinaries,
+    tmp_path: Path,
+) -> None:
+    config = make_config(allow_delete=False)
+    engine = SyncEngine(lambda: config, paths, history, clock)
+    args_file = tmp_path / "rsync-args"
+    fake_bin.configure(rsync_args_file=str(args_file))
+    fill_sources(tmp_path)
+
+    with pytest.raises(DeleteNotAllowedError, match="this instance never deletes"):
+        await engine.start(RunTrigger.MANUAL, RunOptions(delete=True))
+    assert engine.state is RunState.IDLE and history.list_runs() == [], "nothing was started"
+
+    # Asked to delete only as a preview: refused all the same, the answer would be a lie
+    with pytest.raises(DeleteNotAllowedError):
+        await engine.start(RunTrigger.MANUAL, RunOptions(delete=True, dry_run=True))
+
+    await engine.start(RunTrigger.MANUAL, RunOptions())
+    record = await engine.wait()
+    assert record is not None and record.outcome is RunOutcome.COMPLETED
+    assert all("--delete" not in json.loads(line) for line in args_file.read_text().splitlines())

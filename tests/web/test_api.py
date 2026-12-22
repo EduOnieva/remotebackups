@@ -550,3 +550,23 @@ async def test_a_folder_with_a_warning_is_counted_on_its_own(
     # A dashboard that counts errors sees none
     assert (await client.get("/api/pool_status")).json()["sync_errors"] == 0
     assert (await client.get("/api/status")).json()["last_run"]["folders_warned"] == 1
+
+
+async def test_a_locked_instance_says_so_and_refuses_a_run_with_delete(
+    client: AsyncClient, harness: Harness
+) -> None:
+    assert (await client.get("/api/status")).json()["allow_delete"] is True
+    assert (await client.get("/api/folders")).json()[0]["allow_delete"] is True
+
+    harness.config.allow_delete = False
+
+    assert (await client.get("/api/status")).json()["allow_delete"] is False
+    # What holds in the end for each folder: its own switch under the lock
+    assert [f["allow_delete"] for f in (await client.get("/api/folders")).json()] == [False, False]
+    refused = await client.post("/api/runs", json={"delete": True})
+    assert refused.status_code == 400
+    assert refused.json()["detail"] == (
+        "this instance never deletes (ALLOW_DELETE=false); start the run without --delete"
+    )
+    assert harness.engine.starts == []
+    assert (await client.post("/api/runs", json={})).status_code == 202

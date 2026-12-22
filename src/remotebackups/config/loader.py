@@ -38,6 +38,8 @@ ENVIRONMENT_KEYS: dict[tuple[str, str], str] = {
     ("truenas", "verify_tls"): "TRUENAS_VERIFY_TLS",
     ("notify", "url"): "NOTIFY_URL",
 }
+# The same for a setting that stands outside every section
+ENVIRONMENT_TOP_LEVEL: dict[str, str] = {"allow_delete": "ALLOW_DELETE"}
 SECRET_VARIABLES = frozenset({"SSH_PASSWORD", "TRUENAS_API_KEY", "NOTIFY_URL"})
 # Keys of 2.x that are gone altogether, and what to do instead
 REMOVED_KEYS: dict[tuple[str, str], str] = {
@@ -106,12 +108,15 @@ def dump_config(config: Config, *, redact: bool) -> str:
     Secrets are masked unless asked otherwise.
     """
     data = _reveal_secrets(config.model_dump(mode="json" if redact else "python"))
-    from_environment = []
-    for (section, key), variable in ENVIRONMENT_KEYS.items():
-        value = data[section].pop(key)
-        if value is not None:
-            shown = str(value).lower() if isinstance(value, bool) else value
-            from_environment.append(f"#   {variable}={shown}\n")
+    values = [
+        (variable, data[section].pop(key)) for (section, key), variable in ENVIRONMENT_KEYS.items()
+    ]
+    values += [(variable, data.pop(key)) for key, variable in ENVIRONMENT_TOP_LEVEL.items()]
+    from_environment = [
+        f"#   {variable}={str(value).lower() if isinstance(value, bool) else value}\n"
+        for variable, value in values
+        if value is not None
+    ]
     for section in ENVIRONMENT_SECTIONS:
         del data[section]
     text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
@@ -158,6 +163,12 @@ def _only_file_keys(file_values: dict[str, Any]) -> tuple[list[str], dict[str, A
     problems: list[str] = []
     kept: dict[str, Any] = {}
     for section, values in file_values.items():
+        if section in ENVIRONMENT_TOP_LEVEL:
+            problems.append(
+                f"{section}: lives in the environment only: set {ENVIRONMENT_TOP_LEVEL[section]}, "
+                "and take the key out of config.yaml"
+            )
+            continue
         if not isinstance(values, dict):
             if section in ENVIRONMENT_SECTIONS:
                 problems.append(
@@ -191,6 +202,8 @@ def _only_file_keys(file_values: dict[str, Any]) -> tuple[list[str], dict[str, A
 def _with_environment(file_values: dict[str, Any], env: EnvSettings) -> dict[str, Any]:
     """The file's settings with the environment's own added: two homes, no key in both."""
     merged = dict(file_values)
+    for key, variable in ENVIRONMENT_TOP_LEVEL.items():
+        merged[key] = getattr(env, variable.lower())
     for (section, key), variable in ENVIRONMENT_KEYS.items():
         value = getattr(env, variable.lower())
         if value is None:

@@ -15,13 +15,14 @@ OWNERSHIP_FLAGS = {
 }
 
 
-def deletes(folder: FolderConfig, options: RunOptions) -> bool:
+def deletes(folder: FolderConfig, options: RunOptions, allowed: bool = True) -> bool:
     """Whether this folder's rsync gets --delete in this run.
 
     The command and the empty-source guard both ask here, so the guard covers every run
-    that can delete.
+    that can delete. `allowed` is the instance's lock (ALLOW_DELETE): false, and nothing ever
+    deletes, whatever the folder or the run says.
     """
-    return folder.mirror or (options.delete and folder.allow_delete)
+    return allowed and (folder.mirror or (options.delete and folder.allow_delete))
 
 
 @dataclass(frozen=True)
@@ -42,11 +43,13 @@ class RsyncCommandBuilder:
         remote: RemoteConfig,
         ssh_command: list[str],
         password: str | None = None,
+        allow_delete: bool = True,
     ) -> None:
         self._rsync = rsync
         self._remote = remote
         self._ssh_command = ssh_command
         self._password = password
+        self._allow_delete = allow_delete
 
     def build(self, folder: FolderConfig, options: RunOptions) -> RsyncCommand:
         argv: list[str] = []
@@ -58,7 +61,7 @@ class RsyncCommandBuilder:
         argv.append("rsync")
         argv += self._rsync.options
         argv += OWNERSHIP_FLAGS[folder.ownership or self._rsync.ownership]
-        if deletes(folder, options):
+        if deletes(folder, options, self._allow_delete):
             argv.append("--delete")
         if options.dry_run:
             argv.append("--dry-run")

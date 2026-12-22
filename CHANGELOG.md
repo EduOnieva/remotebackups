@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- `ALLOW_DELETE=false`, a lock for the whole instance: it never deletes at the destination. The page has no `--delete` toggle, `run-once --delete` and `POST /api/runs` with `"delete": true` are refused with a sentence instead of being started without it, and a folder with `mirror: true` is refused when the configuration is read. A folder that says `allow_delete: true` is only overruled. It is the folder's word `allow_delete`, one level up, and a variable only: the page can change `config.yaml`, and a lock belongs out of its reach. `GET /api/status` has `allow_delete`, and `check-config` says when the instance is locked.
 - A dry run's log ends with a count for each folder and a total: the files rsync would send, and the files and directories it would delete. `run-once --dry-run` prints the same lines. The Folders Details table under the log has a "Deleted" column for every run, and run summaries in the API carry `files_deleted`. The numbers are rsync's own, from its `--stats` summary.
 
 ### Changed

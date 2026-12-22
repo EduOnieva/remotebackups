@@ -40,6 +40,7 @@ services:
       # - REMOTE_PORT=22
       # - FILE__TRUENAS_API_KEY=/run/secrets/truenas_key   # the TrueNAS card is on when a key is set
       # - SSH_PASSWORD=                   # password auth instead of a key (not recommended)
+      # - ALLOW_DELETE=false              # lock: this instance never deletes at the destination
       # Sign in with an OpenID Connect provider such as Authentik (wiki: Networking). All four
       # together; the secret as a file. WEB_READ_TOKEN is for a dashboard card: it reads the status
       # - OIDC_ISSUER=https://auth.example.net/application/o/remotebackups/

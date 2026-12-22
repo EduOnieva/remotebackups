@@ -183,6 +183,7 @@ under Compose's `secrets:`.
 | `TRUENAS_USERNAME` | | The API key's user; on TrueNAS 25.04 and later it selects the current login method |
 | `TRUENAS_VERIFY_TLS` | `false` | `true` \| `false`: verify the TrueNAS certificate (home NAS boxes usually use a self-signed one) |
 | `NOTIFY_URL` | | A webhook that gets a message when a backup fails, when the destination stays unreachable, and when either is fine again; ntfy, Gotify, Apprise API, Home Assistant (wiki: Operations) |
+| `ALLOW_DELETE` | `true` | `false` locks the instance: it never deletes. The page has no `--delete` toggle, `run-once --delete` and a run with `"delete": true` are refused, and a folder with `mirror: true` is refused when the configuration is read |
 | `WEB_TOKEN` | | A second lock: when set, the page and every `/api` call want this token (16 characters or more); `/healthz` stays open. Prefer `FILE__WEB_TOKEN` |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `WEB_PUBLIC_URL` | | Sign in with an OpenID Connect provider such as Authentik: all four together. The issuer's address, the client's id and secret (prefer `FILE__OIDC_CLIENT_SECRET`), and the page's own address, such as `https://backups.example.net` (wiki: Networking) |
 | `OIDC_SESSION_HOURS` | `12` | How long a sign-in lasts |
@@ -254,7 +255,8 @@ rsync -a -v -z --partial --stats --no-owner --no-group [--delete] [--dry-run] [-
 
 - `--delete` is added only to a manual run with the `--delete` toggle on, and only for
   folders with `allow_delete: true`. Scheduled runs never delete, with one exception: a
-  folder with `mirror: true` gets `--delete` on every run, the scheduled ones too.
+  folder with `mirror: true` gets `--delete` on every run, the scheduled ones too. With
+  `ALLOW_DELETE=false` in the environment the whole instance is locked: no run ever deletes.
 - `--timeout` is added only to scheduled runs, so a NAS that fell asleep cannot hold a
   scheduled run forever, while a manual run you are watching is left alone.
 - `--dry-run` is added by the `--dry-run` toggle (or `dry_run` in the API body); with

@@ -22,6 +22,7 @@ from remotebackups.config.loader import EXAMPLE_TEXT, ensure_config_files, forma
 from remotebackups.logging_setup import configure_logging
 from remotebackups.paths import ConfigPaths
 from remotebackups.sync import (
+    DeleteNotAllowedError,
     RunHistory,
     RunOptions,
     RunOutcome,
@@ -118,6 +119,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"OK: {enabled} enabled folder(s) of {len(config.folders)}{paused}, "
             f"schedule {schedule}, "
             f"TrueNAS {'on' if config.truenas.is_enabled else 'off'}"
+            + ("" if config.allow_delete else ", never deletes (ALLOW_DELETE=false)")
         )
         return 0
     if args.command == "print-config":
@@ -156,7 +158,7 @@ async def _run_once(paths: ConfigPaths, env: EnvSettings, options: RunOptions) -
         loop.add_signal_handler(sig, lambda: asyncio.ensure_future(engine.cancel("signal")))
     try:
         record = await engine.start(RunTrigger.MANUAL, options)
-    except UnknownFolderError as exc:
+    except (UnknownFolderError, DeleteNotAllowedError) as exc:
         return _report(ConfigError([str(exc)]))
     print(f"Run {record.id} started; log: {history.log_path(record.id)}")
     finished = await engine.wait()

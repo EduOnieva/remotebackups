@@ -30,6 +30,8 @@ let knownCurrent = null;
 let folderList = [];
 let isRunning = false;
 let schedulePaused = false;
+// False when the instance is locked against deleting (ALLOW_DELETE=false in its environment)
+let instanceDeletes = true;
 // The --delete and --dry-run toggles beside Run: they apply to the next run and are consumed
 // by it, so a --delete never lingers for the run after
 const runFlags = { delete: false, dry_run: false };
@@ -184,6 +186,13 @@ function renderStatus(s) {
   pauseButton.title = s.schedule_paused ? "Scheduled runs happen again"
     : "Skip scheduled runs until the container restarts; manual runs still work";
   $("run").disabled = running;
+  // A locked instance has no --delete to offer: no toggle, and one line in the Folders card
+  if (instanceDeletes !== s.allow_delete) {
+    instanceDeletes = s.allow_delete;
+    if (!instanceDeletes) runFlags.delete = false;
+    renderFolders();
+  }
+  $("opt-delete").hidden = !instanceDeletes;
   renderFlags(running ? current : null);
   $("stop").hidden = !running;
   $("stop").disabled = s.state === "cancelling";
@@ -424,7 +433,8 @@ function renderFolders() {
     if (!f.enabled) chips.appendChild(badge("disabled", "muted"));
     if (f.paused) chips.appendChild(badge("paused", "warn-text"));
     if (!f.source_exists) chips.appendChild(badge("source missing", "bad"));
-    if (!f.allow_delete) chips.appendChild(badge("no delete", "muted"));
+    // Under the instance's lock no folder deletes; one line below says so instead of every row
+    if (!f.allow_delete && instanceDeletes) chips.appendChild(badge("no delete", "muted"));
     if (f.mirror) {
       const mirror = badge("mirror", "warn-text");
       mirror.title = "Every run deletes from the backup what is gone from the source, the scheduled runs too";
@@ -436,6 +446,7 @@ function renderFolders() {
   }
   // A pause is forgotten at the next restart; say so where the switches are, and point at
   // the permanent switch, so a redeploy never surprises anyone
+  $("folders-locked").hidden = instanceDeletes;
   const paused = folderList.filter((f) => f.paused).length;
   const notice = $("folders-notice");
   notice.hidden = !paused;

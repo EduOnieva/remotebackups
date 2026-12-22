@@ -293,12 +293,54 @@ def test_the_dump_is_a_valid_file_followed_by_the_environment_as_comments(
         "#   SSH_HOST_KEY_POLICY=strict",
         "#   TRUENAS_API_KEY=**********",
         "#   TRUENAS_VERIFY_TLS=false",
+        "#   ALLOW_DELETE=true",
     ]
     # The YAML part can be written back as a config.yaml: nothing in it is refused
     as_file = yaml.safe_load(redacted)
     assert "remote" not in as_file and "api_key" not in as_file["truenas"]
+    assert "allow_delete" not in as_file, "the lock is not a key of the file"
     assert as_file["folders"][0]["name"] == "docs"
     paths.config_file.write_text(redacted)
     assert load_config(paths, EnvSettings()).folders[0].name == "docs"
 
     assert "#   TRUENAS_API_KEY=1-topsecret" in dump_config(config, redact=False).splitlines()
+
+
+@pytest.mark.usefixtures("destination")
+def test_the_lock_on_deleting_comes_from_the_environment_only(
+    paths: ConfigPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths.config_file.write_text(MINIMAL)
+    assert load_config(paths, EnvSettings()).allow_delete is True
+
+    monkeypatch.setenv("ALLOW_DELETE", "false")
+    config = load_config(paths, EnvSettings())
+    assert config.allow_delete is False
+    assert "#   ALLOW_DELETE=false" in dump_config(config, redact=True).splitlines()
+
+    # The page may write the whole file, so the file may not hold the lock, open or closed
+    paths.config_file.write_text("allow_delete: true\n" + MINIMAL)
+    with pytest.raises(ConfigError) as exc:
+        load_config(paths, EnvSettings())
+    assert exc.value.problems == [
+        "allow_delete: lives in the environment only: set ALLOW_DELETE, and take the key out of "
+        "config.yaml"
+    ]
+
+
+@pytest.mark.usefixtures("destination")
+def test_under_the_lock_a_mirror_folder_is_refused_and_allow_delete_is_only_overruled(
+    paths: ConfigPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ALLOW_DELETE", "false")
+    # allow_delete: true is in the example of the guides; a locked instance must still start
+    paths.config_file.write_text(MINIMAL + "    allow_delete: true\n")
+    assert load_config(paths, EnvSettings()).folders[0].allow_delete is True
+
+    paths.config_file.write_text(MINIMAL + "    mirror: true\n")
+    with pytest.raises(ConfigError) as exc:
+        load_config(paths, EnvSettings())
+    assert exc.value.problems == [
+        "config: folder 'docs' has mirror: true, but this instance never deletes "
+        "(ALLOW_DELETE=false)"
+    ]

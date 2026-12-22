@@ -108,3 +108,21 @@ def test_run_once_with_vanished_files_ends_clean_and_says_warning(
     out = capsys.readouterr().out
     assert "  docs: warning (files vanished while they were copied, in both tries" in out
     assert out.rstrip().endswith("Outcome: completed")
+
+
+def test_run_once_with_delete_is_refused_on_a_locked_instance(
+    configured: Path,
+    paths: ConfigPaths,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("ALLOW_DELETE", "false")
+
+    assert main(["run-once", "--delete"]) == 2
+    err = capsys.readouterr().err
+    assert "this instance never deletes (ALLOW_DELETE=false); start the run without --delete" in err
+    assert list(paths.runs_dir.glob("*.json")) == [], "no run was recorded"
+
+    assert main(["run-once"]) == 0
+    assert main(["check-config"]) == 0
+    assert capsys.readouterr().out.rstrip().endswith("never deletes (ALLOW_DELETE=false)")
