@@ -30,7 +30,7 @@ curl -X POST -H 'Content-Type: application/json' http://remotebackups:8080/api/r
 | `POST /api/runs` | Start a run; body `{"delete": false, "dry_run": false, "folders": ["documents"]}`, all optional. 202 with the run id, 409 while a run is active, 400 for an unknown folder or an invalid configuration |
 | `POST /api/runs/current/cancel` | Stop the active run. 202, or 404 when none is active |
 | `POST /api/notify/test` | Send a test message to `notify.url`. 204, 400 when no URL is set, 502 with the reason when it was not delivered |
-| `POST /api/remote/check` | Probe the SSH login now; answers like the `remote` object of the status |
+| `POST /api/remote/check` | Probe the SSH login now; answers like the `remote` object of the status. 409 while a run is active |
 | `GET /api/runs?limit=20` | Run summaries, newest first, up to 500 |
 | `GET /api/runs/{id}` | One run with its per-folder results and rsync statistics |
 | `GET /api/runs/{id}/log` | The log as text. `offset` and `max_bytes` (up to 1 MiB) read a chunk; `tail` reads the last N bytes from a line start |

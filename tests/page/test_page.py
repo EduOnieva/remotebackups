@@ -231,6 +231,21 @@ def test_check_now_shows_a_failed_login(page: Page, server: str, harness: Harnes
     assert harness.remote.probes == 1
 
 
+def test_during_a_run_the_remote_card_offers_no_check(
+    page: Page, server: str, harness: Harness
+) -> None:
+    page.goto(server)
+    expect(page.locator("#check-remote")).to_be_enabled()
+    expect(page.locator("#remote-checked")).not_to_have_text("not during a run")
+
+    page.locator("#run").click()
+    expect(page.locator("#state")).to_have_text("Running")
+    expect(page.locator("#check-remote")).to_be_disabled()
+    expect(page.locator("#remote-checked")).to_have_text("not during a run")
+    expect(page.locator("#remote-ok")).to_have_text("yes")
+    assert harness.remote.probes == 0
+
+
 def test_a_reachable_remote_with_a_note_shows_it(page: Page, server: str, harness: Harness) -> None:
     harness.remote.next_message = "login works; the key is limited to rsync by rrsync"
     page.goto(server)

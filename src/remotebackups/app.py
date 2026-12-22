@@ -251,9 +251,19 @@ class Application:
             await asyncio.sleep(0.01)
         logger.info("Web UI listening on %s port %d", host, self.web_port or port)
 
+    async def probe_when_idle(self) -> None:
+        """The periodic check, left out while the tool's own run is going.
+
+        A key limited by rrsync holds a lock on its folder during a transfer and refuses the
+        check command meanwhile, so the card said "no" in the middle of a working run. The run
+        itself shows whether the destination answers.
+        """
+        if self.engine is None or self.engine.current is None:
+            await self.probe_remote()
+
     async def _probe_loop(self) -> None:
         while True:
-            await self.probe_remote()
+            await self.probe_when_idle()
             await self.clock.sleep(PROBE_INTERVAL_SECONDS)
 
     async def _shutdown_sequence(self) -> None:

@@ -161,6 +161,17 @@ class TestProbe:
         assert result.ok
         assert result.message == "login works; the key is limited to rsync by rrsync"
 
+    async def test_a_key_whose_rrsync_is_busy_with_a_transfer_is_reachable(
+        self, paths: ConfigPaths, ssh_key: Path, fake_bin: FakeBinaries
+    ) -> None:
+        # Another machine sends into the same folder: its rrsync holds the lock meanwhile
+        fake_bin.configure(ssh_mode="rrsync-busy")
+        setup = SshSetup(paths, remote())
+        result = await setup.probe(setup.prepare())
+
+        assert result.ok
+        assert result.message == "login works; rrsync is busy with another transfer"
+
     async def test_without_a_host_ssh_is_not_started(
         self, paths: ConfigPaths, ssh_key: Path, fake_bin: FakeBinaries, tmp_path: Path
     ) -> None:

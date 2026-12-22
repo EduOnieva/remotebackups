@@ -249,8 +249,13 @@ function renderRemote(remote) {
   $("remote-ok").textContent = ok == null ? "checking…" : ok ? "yes" : "no";
   $("remote-ok").className = ok == null ? "" : ok ? "ok" : "bad";
   const checked = $("remote-checked");
-  checked.textContent = remote.checked_at ? fmtRelative(remote.checked_at) : "–";
-  checked.title = remote.checked_at ? fmtTime(remote.checked_at) : "";
+  // No check during the tool's own run: a key limited by rrsync would answer a wrong "no"
+  // while the transfer holds its lock, and the run itself shows whether the destination answers
+  checked.textContent = isRunning ? "not during a run" : remote.checked_at ? fmtRelative(remote.checked_at) : "–";
+  checked.title = remote.checked_at ? `Last checked ${fmtTime(remote.checked_at)}` : "";
+  const button = $("check-remote");
+  button.disabled = isRunning;
+  button.title = isRunning ? "No check while a run is going" : "";
   // A failure says why; a success only when it has more to say than "ok"
   $("remote-message").textContent = ok === false || (ok && remote.message !== "ok") ? remote.message : "";
   const details = $("remote-details");
@@ -279,7 +284,7 @@ async function checkRemote() {
   button.textContent = "Checking…";
   try { renderRemote(await api("/api/remote/check", { method: "POST" })); }
   catch (e) { report(e); }
-  finally { button.disabled = false; button.textContent = "Check now"; }
+  finally { button.disabled = isRunning; button.textContent = "Check now"; }
 }
 
 async function sendTestMessage() {

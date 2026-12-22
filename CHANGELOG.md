@@ -10,6 +10,9 @@
 - Every line of a run's log that belongs to a folder starts with the folder's name and ` | `, the tool's own lines and rsync's alike, so a line says which folder it is about and `grep '^documents | '` picks one folder out. The lines of the run itself, its start and its end, carry no name. The name's bytes count toward `history.max_log_bytes`.
 - The integration stack runs the container as the example compose files do: read-only, the runtime folder in memory, and `DAC_READ_SEARCH` as its one capability. A change that writes outside `/config`, or needs another capability, now fails in the tests instead of on a server.
 
+### Fixed
+- The Remote card said "Reachable: no" in the middle of a working run when the destination's key is limited with `rrsync`. `rrsync` holds a lock on the key's folder during a transfer and refuses everything else meanwhile, the check command included, in every version from 3.2.7 to 3.5.2. The check every five minutes is now left out while the tool's own run is going, **Check now** is greyed then (`POST /api/remote/check` answers 409), and the card says "not during a run". A refusal by that lock at any other time, such as another machine's transfer into the same folder, counts as reachable: "login works; rrsync is busy with another transfer". The Destinations page explains the lock and names `-no-lock`.
+
 ## 2.11 - 2026-12-22
 
 ### Added

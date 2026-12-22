@@ -123,6 +123,11 @@ leave them out with `excludes:`, or copy a snapshot of the folder instead of the
 Check the destination's rsync version: 3.5.0 and 3.5.1 have this bug in `rrsync`, and 3.5.2
 fixes it. See [[Destinations]].
 
+**`rrsync error: Another instance of rrsync is already accessing this directory.`** in a run's log
+Another transfer is using the folder of the key's line at that moment: a second machine that
+sends into the same folder, or another program. Give each sending machine its own folder and
+its own key line, or add `-no-lock` to the line; see [[Destinations]].
+
 **`rsync exit 255: ssh could not connect or authenticate`**
 The same causes as a red Remote card; the ssh message is in the log just above. The Remote
 card and **Check now** show it in one line.
@@ -237,6 +242,11 @@ Expected without `WEB_SESSION_SECRET`; see [[Networking]].
 The page's own buttons never hit this. Behind a reverse proxy that rewrites `Host`, the
 proxy must add `X-Forwarded-Host`; see [[Networking]]. From a script, send
 `Content-Type: application/json`.
+
+**`no check while a run is going: the run itself shows whether the destination answers`** (409)
+**Check now** is greyed during a run, and `POST /api/remote/check` answers this. A key limited
+by `rrsync` refuses the check command while a transfer holds its lock, so a check during the
+tool's own run said "no" although the run worked. The card keeps what it knew before the run.
 
 **`cannot pause or resume folders while a run is active`** (409)
 Pauses apply to the next run only, so the UI refuses them during one.

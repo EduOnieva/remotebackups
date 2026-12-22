@@ -70,6 +70,20 @@ async def test_check_remote_probes_now_and_returns_the_result(
     assert (await client.get("/api/status")).json()["remote"]["ok"] is True
 
 
+async def test_check_now_during_a_run_answers_with_a_sentence_and_checks_nothing(
+    client: AsyncClient, harness: Harness
+) -> None:
+    await client.post("/api/runs")
+
+    response = await client.post("/api/remote/check")
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "no check while a run is going: the run itself shows whether the destination answers"
+    )
+    assert harness.remote.probes == 0
+
+
 async def test_folders(client: AsyncClient) -> None:
     body = (await client.get("/api/folders")).json()
     assert [f["name"] for f in body] == ["docs", "photos"]

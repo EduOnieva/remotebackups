@@ -122,6 +122,13 @@ command="rrsync -wo /srv/backup/machine-a",restrict ssh-ed25519 AAAA... machine-
   `--delete` toggle then fails with "option --delete has been disabled on this server"
   instead of deleting; without it, `-wo` still lets `--delete` remove files. Do not combine
   it with a folder that has `mirror: true`: every run of that folder would fail the same way.
+- **`-no-lock`:** `rrsync` lets one transfer at a time into the key's folder. It takes a
+  lock on that folder, and whatever else comes in through the same line meanwhile is
+  refused with "Another instance of rrsync is already accessing this directory". For one
+  machine that sends one folder at a time, which is what this tool does, the lock is never
+  in the way. Add `-no-lock` when several machines send into the same folder, or when
+  another program checks the login during a transfer. (rsync's manual calls the lock
+  "per-user"; its script locks the folder named in the key's line.)
 - **What `destination:` means:** a leading slash is the limited folder's top, so
   `destination: /config` lands in `/srv/backup/machine-a/config`. Paths with `..` are
   refused.
@@ -130,7 +137,9 @@ command="rrsync -wo /srv/backup/machine-a",restrict ssh-ed25519 AAAA... machine-
 
 **Check now** logs in and runs `true`. `rrsync` older than 3.4.1 refuses that command after
 the login; the Remote card then says "login works; the key is limited to rsync by rrsync"
-instead of a failure.
+instead of a failure. While another transfer holds the lock, `rrsync` of any version refuses
+it; the card then says "login works; rrsync is busy with another transfer". During the
+tool's own run there is no check at all, so its own transfer never meets its own check.
 
 Mind the destination's rsync version. rsync 3.5.0 (August 2026) hardened `rrsync` after
 CVE-2026-53783, and 3.5.2 (November 2026) fixed "uploads through `rrsync` when the

@@ -22,6 +22,8 @@ HOST_KEY_CHANGED = re.compile(
 )
 # What rrsync before 3.4.1 answers to the probe's `true`, in its Python and its older Perl form
 RRSYNC_REFUSAL = "SSH_ORIGINAL_COMMAND"
+# What rrsync of any version answers while another transfer holds the lock on the key's folder
+RRSYNC_BUSY = "already accessing this directory"
 # ssh's own failures (network, host key, login) end with 255; any other code is the remote's
 SSH_FAILURE = 255
 
@@ -116,8 +118,9 @@ class SshSetup:
     async def probe(self, runtime: SshRuntime, timeout_seconds: float = 20) -> ProbeResult:
         """Can we log in right now? Used at startup and shown in the UI, never fatal.
 
-        A key limited by rrsync older than 3.4.1 refuses `true` after a good login; that counts
-        as reachable, with a message that says so.
+        A key limited by rrsync older than 3.4.1 refuses `true` after a good login, and one of
+        any version refuses it while another transfer holds its lock; both count as reachable,
+        with a message that says so.
         """
         missing = [key for key in ("host", "user") if getattr(self._remote, key) is None]
         if missing:
@@ -150,8 +153,11 @@ class SshSetup:
         if process.returncode == 0:
             return ProbeResult(True, "ok")
         detail = stderr.decode("utf-8", "replace").strip().splitlines()
-        if process.returncode != SSH_FAILURE and any(RRSYNC_REFUSAL in line for line in detail):
-            return ProbeResult(True, "login works; the key is limited to rsync by rrsync")
+        if process.returncode != SSH_FAILURE:
+            if any(RRSYNC_REFUSAL in line for line in detail):
+                return ProbeResult(True, "login works; the key is limited to rsync by rrsync")
+            if any(RRSYNC_BUSY in line for line in detail):
+                return ProbeResult(True, "login works; rrsync is busy with another transfer")
         return ProbeResult(False, explain_ssh_failure(detail, self._paths.known_hosts))
 
     def _render_config(self, key: Path | None) -> str:

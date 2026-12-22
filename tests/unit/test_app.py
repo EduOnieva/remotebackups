@@ -217,6 +217,30 @@ async def test_a_failed_run_of_the_service_reaches_the_webhook(
     )
 
 
+async def test_no_check_while_the_tools_own_run_is_going(
+    configured: Path, paths: ConfigPaths, fake_bin: FakeBinaries, tmp_path: Path
+) -> None:
+    ssh_calls = tmp_path / "ssh-args"
+    fake_bin.configure(rsync_mode="hang", ssh_args_file=str(ssh_calls))
+    app = Application(EnvSettings(), paths)
+    task = asyncio.create_task(app.run())
+    await wait_for(lambda: app.remote_status.ok is True)
+    assert app.engine is not None
+    at_start = app.remote_status
+    assert len(ssh_calls.read_text().splitlines()) == 1, "the check at the start"
+
+    await app.engine.start(RunTrigger.MANUAL, RunOptions())
+    await app.probe_when_idle()  # what the loop does every five minutes
+    assert len(ssh_calls.read_text().splitlines()) == 1, "no ssh was started"
+    assert app.remote_status is at_start, "the card keeps what it knew"
+
+    await app.engine.cancel("test")
+    await app.probe_when_idle()
+    assert len(ssh_calls.read_text().splitlines()) == 2
+    app.request_shutdown("test")
+    assert await task == 0
+
+
 async def test_probe_crash_is_a_failed_check_not_a_dead_loop(
     configured: Path, paths: ConfigPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:

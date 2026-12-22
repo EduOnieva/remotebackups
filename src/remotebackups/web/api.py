@@ -125,8 +125,17 @@ async def status(request: Request) -> StatusResponse:
 
 @router.post("/remote/check", response_model=RemoteInfo, dependencies=mutating)
 async def check_remote(request: Request) -> RemoteInfo:
-    """Probe the SSH login now instead of waiting for the periodic check."""
+    """Probe the SSH login now instead of waiting for the periodic check.
+
+    Not during a run: a key limited by rrsync refuses the check while a transfer holds its
+    lock, and the answer would be a wrong "no".
+    """
     svc = services(request)
+    if svc.engine.current is not None:
+        raise HTTPException(
+            409,
+            "no check while a run is going: the run itself shows whether the destination answers",
+        )
     return _remote_info(svc, await svc.probe_remote())
 
 

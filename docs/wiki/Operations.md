@@ -259,4 +259,6 @@ trusting it.
 `GET /healthz` answers 200 while the scheduler loop is alive and 503 otherwise; Docker's
 `HEALTHCHECK` calls it every 30 seconds. An unreachable destination is not a health failure:
 the Remote card shows it, with the ssh message, and the probe every five minutes notices
-when it is back. **Check now** runs the probe immediately.
+when it is back. **Check now** runs the probe immediately. No probe runs while the tool's own
+run is going, since the run itself shows whether the destination answers; the card then says
+"not during a run" and keeps what it knew.
