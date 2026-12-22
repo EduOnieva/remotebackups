@@ -1,8 +1,11 @@
-"""Pydantic model of `/config/config.yaml`.
+"""Pydantic model of the configuration: `/config/config.yaml` and what the environment adds.
 
 Every model forbids unknown keys so a typo fails loudly instead of being ignored.
 Structural rules live here; anything that needs the filesystem or the network
 (key files, reachability) is checked by the module that uses the value.
+
+A setting has one home. `remote`, the TrueNAS connection and `notify.url` come from the
+environment only; the loader refuses them in the file and fills them in from there.
 """
 
 import shlex
@@ -71,6 +74,8 @@ def _absolute_path(value: str, what: str) -> str:
 
 
 class RemoteConfig(StrictModel):
+    """The destination. From the environment only: REMOTE_* and SSH_*."""
+
     host: str | None = None
     user: str | None = None
     port: int = Field(22, ge=1, le=65535)
@@ -185,8 +190,6 @@ def _ownership_off(value: Any) -> Any:
 class RsyncConfig(StrictModel):
     options: list[str] = Field(default_factory=lambda: list(DEFAULT_RSYNC_OPTIONS))
     ownership: Ownership = Ownership.OFF
-    # The older switch: true is ownership: preserve, false is off
-    preserve_ownership: bool | None = None
     extra_options: list[str] = Field(default_factory=list)
     excludes: list[str] = Field(default_factory=lambda: list(DEFAULT_EXCLUDES))
 
@@ -199,16 +202,6 @@ class RsyncConfig(StrictModel):
     @classmethod
     def bare_off(cls, value: Any) -> Any:
         return _ownership_off(value)
-
-    @model_validator(mode="after")
-    def preserve_ownership_is_an_alias(self) -> Self:
-        if self.preserve_ownership is None:
-            return self
-        alias = Ownership.PRESERVE if self.preserve_ownership else Ownership.OFF
-        if "ownership" in self.model_fields_set and self.ownership is not alias:
-            raise ValueError("set ownership or the older preserve_ownership, not both")
-        self.ownership = alias
-        return self
 
 
 class FolderConfig(StrictModel):
@@ -262,44 +255,25 @@ class FolderConfig(StrictModel):
 
 
 class TrueNASConfig(StrictModel):
-    enabled: bool | Literal["auto"] = "auto"
+    # The connection, from the environment only: TRUENAS_HOST, _API_KEY, _USERNAME, _VERIFY_TLS
     host: str | None = None
     api_key: SecretStr | None = None
     # The API key's user: with it the card logs in the current way, without it the older one
     username: str | None = None
     verify_tls: bool = False
+    # How the card and /api/pool_status show it, from the file
     pool_aliases: dict[str, str] = Field(default_factory=dict)
     cache_seconds: int = Field(30, ge=0)
 
-    @field_validator("enabled", mode="before")
-    @classmethod
-    def parse_tristate(cls, value: Any) -> Any:
-        if isinstance(value, str):
-            lowered = value.strip().lower()
-            if lowered == "auto":
-                return "auto"
-            if lowered in ("1", "true", "yes", "on"):
-                return True
-            if lowered in ("0", "false", "no", "off"):
-                return False
-            raise ValueError("must be auto, true or false")
-        return value
-
-    @model_validator(mode="after")
-    def explicit_on_needs_key(self) -> Self:
-        if self.enabled is True and self.api_key is None:
-            raise ValueError("truenas.enabled is true but no API key is configured")
-        return self
-
     @property
     def is_enabled(self) -> bool:
-        if self.enabled == "auto":
-            return self.api_key is not None
-        return self.enabled
+        """The card is on when there is a key to ask the NAS with."""
+        return self.api_key is not None
 
 
 class NotifyConfig(StrictModel):
-    # The webhook; often carries the receiver's token, so a secret like the API key
+    # The webhook, from the environment only (NOTIFY_URL); often carries the receiver's
+    # token, so a secret like the API key
     url: SecretStr | None = None
     name: str = "remotebackups"
     unreachable_after: int = Field(3, ge=1)
@@ -350,11 +324,14 @@ class Config(StrictModel):
                 raise ValueError(f"folder name '{folder.name}' is used more than once")
             seen.add(folder.name)
         if self.enabled_folders:
-            missing = [key for key in ("host", "user") if getattr(self.remote, key) is None]
+            missing = [
+                variable
+                for key, variable in (("host", "REMOTE_HOST"), ("user", "REMOTE_USER"))
+                if getattr(self.remote, key) is None
+            ]
             if missing:
-                raise ValueError(
-                    "remote." + " and remote.".join(missing) + " are required to back up folders"
-                )
+                needed = "are" if len(missing) > 1 else "is"
+                raise ValueError(f"{' and '.join(missing)} {needed} required to back up folders")
         return self
 
     @property

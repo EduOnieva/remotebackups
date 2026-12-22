@@ -117,7 +117,7 @@ class Notifier:
         """Send a test message now and report failure to the caller instead of the log."""
         config = self._config_provider()
         if config.notify.url is None:
-            raise NotifyError("notify.url is not set")
+            raise NotifyError("NOTIFY_URL is not set")
         body = _body(config, "test", "Test message", "Messages from this instance arrive.", {})
         try:
             await asyncio.to_thread(self._sender, config.notify.url.get_secret_value(), body)

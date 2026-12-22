@@ -39,10 +39,11 @@ def test_check_config_on_a_fresh_dir_creates_the_file_and_passes(
 
 
 def test_check_config_counts_paused_folders(
-    paths: ConfigPaths, capsys: pytest.CaptureFixture[str]
+    paths: ConfigPaths, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("REMOTE_HOST", "10.0.0.9")
+    monkeypatch.setenv("REMOTE_USER", "backup")
     paths.config_file.write_text(
-        "remote: {host: 10.0.0.9, user: backup}\n"
         "folders:\n"
         "  - {source: /data/docs, destination: /mnt/docs}\n"
         "  - {source: /data/music, destination: /mnt/music}\n"
@@ -67,7 +68,7 @@ def test_check_config_reports_problems_on_stderr_with_exit_2(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert "Configuration problems:" in captured.err
-    assert "remote.host and remote.user are required" in captured.err
+    assert "REMOTE_HOST and REMOTE_USER are required to back up folders" in captured.err
 
 
 def test_bad_environment_is_reported_the_same_way(
@@ -99,8 +100,41 @@ def test_print_config_redacts(
 
     assert main(["print-config", "--redact"]) == 0
     out = capsys.readouterr().out
-    assert "host: nas" in out
+    assert "remote:" not in out, "the destination is not part of config.yaml"
+    assert "#   REMOTE_HOST=nas" in out.splitlines()
+    assert "#   SSH_PASSWORD=**********" in out.splitlines()
     assert "hunter2" not in out
+
+    assert main(["print-config"]) == 0
+    assert "#   SSH_PASSWORD=hunter2" in capsys.readouterr().out.splitlines()
+
+
+def test_a_variable_of_2x_that_is_still_set_stops_the_start_with_its_line(
+    paths: ConfigPaths, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("CRON_SCHEDULE", "0 3 * * *")
+    monkeypatch.setenv("UI_LOCALE", "es-ES")
+
+    assert main(["run"]) == 2
+    err = capsys.readouterr().err.splitlines()
+    assert err == [
+        "Configuration problems:",
+        "  - environment: CRON_SCHEDULE is no longer read: set schedule.cron in config.yaml; "
+        "take the variable out",
+        "  - environment: UI_LOCALE is no longer read: set ui.locale in config.yaml; take the "
+        "variable out",
+    ]
+
+
+def test_a_key_of_2x_in_the_file_stops_the_start_with_its_variable(
+    paths: ConfigPaths, capsys: pytest.CaptureFixture[str]
+) -> None:
+    paths.config_file.write_text("remote:\n  port: 22\n  host_key_policy: tofu\n")
+
+    assert main(["check-config"]) == 2
+    err = capsys.readouterr().err
+    assert "remote.port: moved to the environment in 3.0: set REMOTE_PORT" in err
+    assert "remote.host_key_policy: moved to the environment in 3.0: set SSH_HOST_KEY_POLICY" in err
 
 
 def test_run_reports_an_invalid_config_and_exits_2(

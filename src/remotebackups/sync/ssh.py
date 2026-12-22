@@ -122,9 +122,13 @@ class SshSetup:
         any version refuses it while another transfer holds its lock; both count as reachable,
         with a message that says so.
         """
-        missing = [key for key in ("host", "user") if getattr(self._remote, key) is None]
+        missing = [
+            variable
+            for key, variable in (("host", "REMOTE_HOST"), ("user", "REMOTE_USER"))
+            if getattr(self._remote, key) is None
+        ]
         if missing:
-            return ProbeResult(False, " and ".join(f"remote.{key}" for key in missing) + " not set")
+            return ProbeResult(False, " and ".join(missing) + " not set")
         argv = [*runtime.command, f"{self._remote.user}@{self._remote.host}", "true"]
         env = minimal_env()
         if runtime.password is not None:
@@ -193,7 +197,7 @@ class SshSetup:
     def _pin_host_key(self, host_key: str) -> None:
         host = self._remote.host
         if host is None:
-            raise SshSetupError("remote.host is required to pin a host key")
+            raise SshSetupError("REMOTE_HOST is required to pin a host key (SSH_HOST_KEY)")
         marker = f"[{host}]:{self._remote.port}" if self._remote.port != 22 else host
         line = f"{marker} {host_key.strip()}\n"
         existing = self._paths.known_hosts.read_text(encoding="utf-8")

@@ -11,7 +11,7 @@ shows a directory where a file should be. Write the host path in full (`~` is ro
 under `sudo` or Portainer) and recreate the container. `SSH_KEY` points at another path.
 
 **`SSH key not found: ...`**
-`SSH_KEY` (or `remote.ssh_key`) names a file that does not exist; a relative path is looked
+`SSH_KEY` names a file that does not exist; a relative path is looked
 up under `/run/secrets`. Fix the path or the mount, or unset `SSH_KEY` to use
 `/run/secrets/ssh_key`.
 
@@ -25,18 +25,31 @@ empty file from a bad mount). Generate one without a passphrase for these backup
 example `folders[0].destination: destination must be an absolute path`. Unknown keys are refused too, so
 check for typos. `remotebackups check-config` reproduces the check without starting anything.
 
-**`config: remote.host and remote.user are required to back up folders`**
-There is an enabled folder but no destination. Set `REMOTE_HOST` and `REMOTE_USER` (or
-`remote.host` and `remote.user`); when only one is missing, the line names only that one.
+**`config: REMOTE_HOST and REMOTE_USER are required to back up folders`**
+There is an enabled folder but no destination. Set `REMOTE_HOST` and `REMOTE_USER` in the
+compose file; when only one is missing, the line names only that one.
 
-**`truenas: truenas.enabled is true but no API key is configured`**
-`TRUENAS_ENABLED=true` forces the card on, and it needs a key. Pass `FILE__TRUENAS_API_KEY`,
-or use `auto`, which turns TrueNAS on only when a key is set.
+**`remote.host: moved to the environment in 3.0: set REMOTE_HOST, and take the key out of config.yaml`**
+Since 3.0 a setting has one home, and the destination, the TrueNAS connection and the
+webhook's address live in the environment only. `config.yaml` still holds a key from before:
+each such key gets its own line with its variable. Set the variable in the compose file, a
+secret as `FILE__<VAR>`, and delete the key from the file; for `remote.port: 22` and
+`remote.host_key_policy: tofu`, which are the defaults, deleting the line is all. A bare
+`remote:` with nothing under it must go too. `truenas.enabled` and
+`rsync.preserve_ownership` are gone altogether, and their lines say what to do instead.
+
+**`environment: CRON_SCHEDULE is no longer read: set schedule.cron in config.yaml; take the variable out`**
+The other half of the same rule: the schedule, the rsync options, the pool names, the
+instance's name, the look of the page and how long runs are kept live in `config.yaml`
+only. A variable of 2.x that is still in the compose file is refused rather than ignored,
+because ignoring it would quietly change what the container does: without `CRON_SCHEDULE`
+the schedule would fall back to the weekly default. Write the value into `config.yaml`
+under the key the line names, and take the variable out of the compose file. An empty
+`CRON_SCHEDULE=` meant "no scheduled runs": that is `schedule: {cron: ""}` in the file.
 
 **`rsync.options: '--delete' is decided per run and cannot be set here`**
 `--delete`, `--dry-run` and `--timeout` (and any flag starting with them) are chosen per run,
-so `rsync.options`, `rsync.extra_options`, `RSYNC_EXTRA_OPTIONS` and a folder's
-`extra_options` refuse them, as do their other spellings `--del` and `-n` (also inside a
+so `rsync.options`, `rsync.extra_options` and a folder's `extra_options` refuse them, as do their other spellings `--del` and `-n` (also inside a
 bundle such as `-avn`). Remove the flag; use the toggles, `run-once --delete` or
 `schedule.rsync_timeout` instead, and a folder's `mirror: true` for `--delete` on every run.
 
@@ -84,8 +97,8 @@ With `tofu`, the destination's host key differs from the one pinned in
 destination was reinstalled, delete its line from the file. If it was not, find out why
 before trusting the new key.
 
-**`remote.host is required to pin a host key`**
-`remote.host_key` is set but the host is not. Set `REMOTE_HOST`, or drop `host_key`.
+**`REMOTE_HOST is required to pin a host key (SSH_HOST_KEY)`**
+`SSH_HOST_KEY` is set but the host is not. Set `REMOTE_HOST`, or drop `SSH_HOST_KEY`.
 
 **`ssh: connect to host ... port 22: Connection refused`** or **`No route to host`**
 The address or port is wrong, SSH is not enabled on the destination, or a firewall is in
@@ -255,7 +268,7 @@ Pauses apply to the next run only, so the UI refuses them during one.
 A folder with `enabled: false` has no buttons; the file is the switch.
 
 **`there is no schedule to pause; schedule.cron is not set`** (400)
-`PUT /api/schedule` with scheduled runs disabled. Set `CRON_SCHEDULE` or `schedule.cron`; the
+`PUT /api/schedule` with scheduled runs disabled. Set `schedule.cron` in `config.yaml`; the
 UI hides **Pause schedule** while there is no schedule.
 
 **`cannot clear history while a run is active`** (409)

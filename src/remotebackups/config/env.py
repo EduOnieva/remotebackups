@@ -1,12 +1,13 @@
-"""Environment variables: process settings plus overrides for `config.yaml`.
+"""Environment variables: where the container is, whom it talks to, with which keys, its locks.
 
-Precedence inside the environment: `FILE__<VAR>` (a path whose contents become the
-value, the linuxserver convention for Docker secrets) beats a plain `<VAR>`.
+Since 3.0 no setting lives here and in `config.yaml` too: the file says what is copied, when
+and how, and nothing here overrides it. `FILE__<VAR>` (a path whose contents become the value,
+the linuxserver convention for Docker secrets) beats a plain `<VAR>`.
 """
 
 import ipaddress
 import os
-import shlex
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -25,6 +26,32 @@ MIN_TOKEN_LENGTH = 16
 MIN_SESSION_SECRET_LENGTH = 32
 # The sign-in with an OpenID Connect provider is on when all of these are set, off with none
 OIDC_REQUIRED = ("oidc_issuer", "oidc_client_id", "oidc_client_secret", "web_public_url")
+# Variables of 2.x whose setting lives in config.yaml only since 3.0, and what to do instead.
+# One that is still set is refused, not ignored: ignoring CRON_SCHEDULE would quietly put the
+# schedule back to its default, and ignoring RSYNC_EXTRA_OPTIONS would drop a bandwidth limit
+REMOVED_VARIABLES = {
+    "CRON_SCHEDULE": "set schedule.cron in config.yaml",
+    "SCHEDULED_RSYNC_TIMEOUT": "set schedule.rsync_timeout in config.yaml",
+    "RSYNC_EXTRA_OPTIONS": "set rsync.extra_options in config.yaml",
+    "TRUENAS_POOL_ALIASES": "set truenas.pool_aliases in config.yaml",
+    "TRUENAS_ENABLED": "the TrueNAS card is on when TRUENAS_API_KEY is set",
+    "NOTIFY_NAME": "set notify.name in config.yaml",
+    "UI_DARK_THEME": "set ui.dark_theme in config.yaml",
+    "UI_LOCALE": "set ui.locale in config.yaml",
+    "UI_CLOCK": "set ui.clock in config.yaml",
+    "HISTORY_KEEP_DAYS": "set history.keep_days in config.yaml",
+}
+
+
+def left_over_variables(environ: Mapping[str, str]) -> list[str]:
+    """One line for each variable that 3.0 no longer reads and that is still set, even empty:
+    an empty CRON_SCHEDULE used to switch the schedule off."""
+    names = {name.upper() for name in environ}
+    return [
+        f"{name} is no longer read: {instead}; take the variable out"
+        for name, instead in REMOVED_VARIABLES.items()
+        if name in names or FILE_PREFIX + name in names
+    ]
 
 
 class FileEnvSource(PydanticBaseSettingsSource):
@@ -80,28 +107,21 @@ class EnvSettings(BaseSettings):
     log_level: str = "INFO"
     tz: str = "Etc/UTC"
 
-    # Overrides for config.yaml
+    # The destination, the TrueNAS that may stand behind it, and the webhook: other hosts
+    # and the keys to them. The loader puts them into the configuration (config/loader.py)
     remote_host: str | None = None
     remote_user: str | None = None
-    remote_port: int | None = None
+    remote_port: int | None = Field(None, ge=1, le=65535)
     ssh_key: str | None = None
     ssh_password: SecretStr | None = None
     ssh_host_key_policy: HostKeyPolicy | None = None
-    cron_schedule: str | None = None
-    scheduled_rsync_timeout: int | None = None
-    rsync_extra_options: str | None = None
-    truenas_enabled: str | None = None
+    # A pinned "ssh-ed25519 AAAA..." line; implies the strict policy
+    ssh_host_key: str | None = None
     truenas_api_key: SecretStr | None = None
     truenas_host: str | None = None
     truenas_username: str | None = None
     truenas_verify_tls: bool | None = None
-    truenas_pool_aliases: str | None = None
-    history_keep_days: int | None = None
     notify_url: SecretStr | None = None
-    notify_name: str | None = None
-    ui_dark_theme: bool | None = None
-    ui_locale: str | None = None
-    ui_clock: str | None = None
 
     @classmethod
     def settings_customise_sources(
@@ -150,6 +170,20 @@ class EnvSettings(BaseSettings):
             raise ValueError("must start with http:// or https://")
         return value.strip() if value is not None else None
 
+    @field_validator("notify_url")
+    @classmethod
+    def a_web_address(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and not value.get_secret_value().startswith(("http://", "https://")):
+            raise ValueError("must start with http:// or https://")
+        return value
+
+    @model_validator(mode="after")
+    def nothing_left_from_2x(self) -> Self:
+        problems = left_over_variables(os.environ)
+        if problems:
+            raise ValueError("\n".join(problems))
+        return self
+
     @model_validator(mode="after")
     def sign_in_is_whole(self) -> Self:
         given = [name for name in OIDC_REQUIRED if getattr(self, name) is not None]
@@ -191,64 +225,3 @@ class EnvSettings(BaseSettings):
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise ValueError("is not a known IANA timezone") from exc
         return value
-
-    def config_overrides(self) -> dict[str, Any]:
-        """The config.yaml fragment expressed by the environment, containing only set values."""
-        sections: dict[str, dict[str, Any]] = {
-            "remote": {
-                "host": self.remote_host,
-                "user": self.remote_user,
-                "port": self.remote_port,
-                "ssh_key": self.ssh_key,
-                "password": self.ssh_password,
-                "host_key_policy": self.ssh_host_key_policy,
-            },
-            "schedule": {
-                "cron": self.cron_schedule,
-                "rsync_timeout": self.scheduled_rsync_timeout,
-            },
-            "rsync": {
-                "extra_options": (
-                    shlex.split(self.rsync_extra_options)
-                    if self.rsync_extra_options is not None
-                    else None
-                ),
-            },
-            "truenas": {
-                "enabled": self.truenas_enabled,
-                "api_key": self.truenas_api_key,
-                "host": self.truenas_host,
-                "username": self.truenas_username,
-                "verify_tls": self.truenas_verify_tls,
-                "pool_aliases": (
-                    parse_pool_aliases(self.truenas_pool_aliases)
-                    if self.truenas_pool_aliases is not None
-                    else None
-                ),
-            },
-            "history": {"keep_days": self.history_keep_days},
-            "notify": {"url": self.notify_url, "name": self.notify_name},
-            "ui": {
-                "dark_theme": self.ui_dark_theme,
-                "locale": self.ui_locale,
-                "clock": self.ui_clock,
-            },
-        }
-        return {
-            section: {key: value for key, value in values.items() if value is not None}
-            for section, values in sections.items()
-            if any(value is not None for value in values.values())
-        }
-
-
-def parse_pool_aliases(raw: str) -> dict[str, str]:
-    """`pool:alias,pool:alias` → mapping. Malformed entries are an error, not a warning."""
-    aliases: dict[str, str] = {}
-    for entry in raw.split(","):
-        if not entry.strip():
-            continue
-        pool_name, sep, alias = entry.partition(":")
-        if not sep or not pool_name.strip() or not alias.strip():
-            raise ValueError(f"TRUENAS_POOL_ALIASES entry '{entry.strip()}' is not 'pool:alias'")
-        aliases[pool_name.strip()] = alias.strip()
-    return aliases

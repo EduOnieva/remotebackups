@@ -25,6 +25,5 @@ does, the quick start, the configuration tables. This wiki holds the longer guid
 ## The project
 
 - [[Development]]: code layout, tests, CI, the release flow.
-- [[Migrating from v1]]: from rsync-tailscale-docker.
 - [Changelog](https://github.com/EduOnieva/remotebackups/blob/main/CHANGELOG.md) and
   [security policy](https://github.com/EduOnieva/remotebackups/blob/main/SECURITY.md).

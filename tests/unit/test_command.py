@@ -34,10 +34,9 @@ def test_default_manual_run() -> None:
 
 
 def test_preserve_ownership_drops_the_no_owner_flags() -> None:
-    argv = build(preserve_ownership=True, excludes=[])
+    argv = build(ownership=Ownership.PRESERVE, excludes=[])
     assert "--no-owner" not in argv
     assert "--no-group" not in argv
-    assert argv == build(ownership=Ownership.PRESERVE, excludes=[])
 
 
 def test_fake_super_keeps_owners_in_an_attribute_on_the_destination() -> None:

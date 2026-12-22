@@ -141,7 +141,7 @@ async def check_remote(request: Request) -> RemoteInfo:
 
 @router.post("/notify/test", status_code=204, response_class=Response, dependencies=mutating)
 async def send_test_notification(request: Request) -> Response:
-    """Send a test message to notify.url now; 502 with the reason when it does not arrive."""
+    """Send a test message to the webhook now; 502 with the reason when it does not arrive."""
     try:
         await services(request).send_test_notification()
     except NotifyError as exc:

@@ -2,16 +2,28 @@ import pytest
 import yaml
 
 from remotebackups.config import ConfigError, EnvSettings, dump_config, load_config
-from remotebackups.config.loader import EXAMPLE_TEXT, ensure_config_files
+from remotebackups.config.loader import (
+    ENVIRONMENT_KEYS,
+    EXAMPLE_TEXT,
+    config_from_text,
+    ensure_config_files,
+)
 from remotebackups.config.paused import Pauses
+from remotebackups.config.schema import HostKeyPolicy
 from remotebackups.paths import ConfigPaths
 
 MINIMAL = """
-remote: {host: 100.64.0.9, user: backup}
 folders:
   - source: /data/docs
     destination: /mnt/backup/docs
 """
+
+
+@pytest.fixture
+def destination(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Where the folders go: in the environment, the only place for it."""
+    monkeypatch.setenv("REMOTE_HOST", "nas.example")
+    monkeypatch.setenv("REMOTE_USER", "backup")
 
 
 def test_example_is_valid_yaml_that_loads_as_an_empty_config(paths: ConfigPaths) -> None:
@@ -24,6 +36,13 @@ def test_example_is_valid_yaml_that_loads_as_an_empty_config(paths: ConfigPaths)
     assert config.schedule.cron == "30 2 * * 1"
 
 
+def test_the_example_holds_no_key_of_the_environment() -> None:
+    example = yaml.safe_load(EXAMPLE_TEXT)
+    assert "remote" not in example
+    for section, key in ENVIRONMENT_KEYS:
+        assert key not in example.get(section, {}), f"{section}.{key} lives in the environment"
+
+
 def test_existing_config_is_kept(paths: ConfigPaths) -> None:
     paths.config_file.write_text(MINIMAL)
 
@@ -31,6 +50,7 @@ def test_existing_config_is_kept(paths: ConfigPaths) -> None:
     assert paths.config_file.read_text() == MINIMAL
 
 
+@pytest.mark.usefixtures("destination")
 def test_paused_folders_are_skipped_and_unknown_names_dropped(paths: ConfigPaths) -> None:
     paths.config_file.write_text(
         MINIMAL + "  - source: /data/photos\n    destination: /mnt/backup/photos\n"
@@ -57,58 +77,146 @@ def test_missing_file_means_defaults(paths: ConfigPaths) -> None:
     assert load_config(paths, EnvSettings()).folders == []
 
 
-def test_file_values_are_loaded(paths: ConfigPaths) -> None:
-    paths.config_file.write_text(MINIMAL)
+def test_the_file_and_the_environment_each_give_their_part(
+    paths: ConfigPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths.config_file.write_text(
+        MINIMAL
+        + "schedule: {cron: '0 3 * * *'}\n"
+        + "truenas: {pool_aliases: {tank: disk-0}}\n"
+        + "notify: {name: server-a}\n"
+    )
+    monkeypatch.setenv("REMOTE_HOST", "nas.example")
+    monkeypatch.setenv("REMOTE_USER", "backup")
+    monkeypatch.setenv("REMOTE_PORT", "2222")
+    monkeypatch.setenv("SSH_HOST_KEY", "ssh-ed25519 AAAAC3 nas")
+    monkeypatch.setenv("TRUENAS_API_KEY", "1-secret")
+    monkeypatch.setenv("TRUENAS_USERNAME", "backup")
+    monkeypatch.setenv("NOTIFY_URL", "https://ntfy.example/backups")
+
     config = load_config(paths, EnvSettings())
-    assert config.remote.host == "100.64.0.9"
+
+    assert (config.remote.host, config.remote.user, config.remote.port) == (
+        "nas.example",
+        "backup",
+        2222,
+    )
+    assert config.remote.host_key == "ssh-ed25519 AAAAC3 nas"
+    assert config.remote.host_key_policy is HostKeyPolicy.STRICT, "a pinned key implies strict"
     assert [f.name for f in config.folders] == ["docs"]
+    assert config.schedule.cron == "0 3 * * *"
+    # One section, two homes: the connection from the environment, the look from the file
+    assert config.truenas.is_enabled and config.truenas.username == "backup"
+    assert config.truenas.pool_aliases == {"tank": "disk-0"}
+    assert config.notify.name == "server-a"
+    assert config.notify.url is not None
+    assert config.notify.url.get_secret_value() == "https://ntfy.example/backups"
 
 
-def test_environment_overrides_the_file(
+def test_without_a_key_the_truenas_card_is_off(paths: ConfigPaths) -> None:
+    assert load_config(paths, EnvSettings()).truenas.is_enabled is False
+
+
+def test_folders_need_a_destination_in_the_environment(
     paths: ConfigPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     paths.config_file.write_text(MINIMAL)
-    monkeypatch.setenv("REMOTE_HOST", "10.0.0.5")
-    monkeypatch.setenv("CRON_SCHEDULE", "")
-
-    config = load_config(paths, EnvSettings())
-    assert config.remote.host == "10.0.0.5"
-    assert config.remote.user == "backup", "untouched file values survive the overlay"
-    assert config.schedule.cron is None
-
-
-def test_environment_extra_options_follow_the_files(
-    paths: ConfigPaths, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    paths.config_file.write_text(MINIMAL + 'rsync:\n  extra_options: ["--bwlimit=20m", "-h"]\n')
-    monkeypatch.setenv("RSYNC_EXTRA_OPTIONS", "--bwlimit=5m '--exclude=a b'")
-
-    config = load_config(paths, EnvSettings())
-    assert config.rsync.extra_options == ["--bwlimit=20m", "-h", "--bwlimit=5m", "--exclude=a b"]
-
-
-def test_environment_extra_options_alone_or_with_an_empty_file_list(
-    paths: ConfigPaths, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("RSYNC_EXTRA_OPTIONS", "--bwlimit=5m")
-    paths.config_file.write_text(MINIMAL)
-    assert load_config(paths, EnvSettings()).rsync.extra_options == ["--bwlimit=5m"]
-
-    paths.config_file.write_text(MINIMAL + "rsync:\n  extra_options: []\n")
-    assert load_config(paths, EnvSettings()).rsync.extra_options == ["--bwlimit=5m"]
-
-
-def test_malformed_file_extra_options_are_still_reported(
-    paths: ConfigPaths, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    paths.config_file.write_text(MINIMAL + "rsync:\n  extra_options: --bwlimit=20m\n")
-    monkeypatch.setenv("RSYNC_EXTRA_OPTIONS", "--bwlimit=5m")
-    # The environment's list is valid on its own; it must not hide the file's mistake
     with pytest.raises(ConfigError) as exc:
         load_config(paths, EnvSettings())
     assert exc.value.problems == [
-        "rsync.extra_options: Input should be a valid list (got '--bwlimit=20m')"
+        "config: REMOTE_HOST and REMOTE_USER are required to back up folders"
     ]
+
+    monkeypatch.setenv("REMOTE_HOST", "nas.example")
+    with pytest.raises(ConfigError) as exc:
+        load_config(paths, EnvSettings())
+    assert exc.value.problems == ["config: REMOTE_USER is required to back up folders"]
+
+
+@pytest.mark.usefixtures("destination")
+def test_a_key_that_moved_to_the_environment_is_refused_with_its_variable(
+    paths: ConfigPaths,
+) -> None:
+    paths.config_file.write_text(
+        MINIMAL
+        + "remote: {host: nas.example, port: 22, password: hunter2}\n"
+        + "truenas: {host: nas.example, verify_tls: false, cache_seconds: 10}\n"
+        + "notify: {url: 'https://ntfy.example/backups', name: server-a}\n"
+    )
+    with pytest.raises(ConfigError) as exc:
+        load_config(paths, EnvSettings())
+
+    moved = "moved to the environment in 3.0"
+    out = "and take the key out of config.yaml"
+    assert exc.value.problems == [
+        f"remote.host: {moved}: set REMOTE_HOST, {out}",
+        f"remote.port: {moved}: set REMOTE_PORT, {out}",
+        f"remote.password: {moved}: set SSH_PASSWORD, best as FILE__SSH_PASSWORD, {out}",
+        f"truenas.host: {moved}: set TRUENAS_HOST, {out}",
+        f"truenas.verify_tls: {moved}: set TRUENAS_VERIFY_TLS, {out}",
+        f"notify.url: {moved}: set NOTIFY_URL, best as FILE__NOTIFY_URL, {out}",
+    ]
+    assert "hunter2" not in str(exc.value), "the value of a secret is not repeated"
+
+
+@pytest.mark.usefixtures("destination")
+def test_a_value_in_the_file_never_stands_in_for_the_environment(
+    paths: ConfigPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Not even when the environment says nothing: there is one home, not a fallback
+    monkeypatch.delenv("REMOTE_HOST")
+    paths.config_file.write_text("remote: {host: other.example}\n")
+    with pytest.raises(ConfigError, match=r"remote\.host: moved to the environment"):
+        load_config(paths, EnvSettings())
+
+
+def test_keys_that_are_gone_say_what_to_do_instead(paths: ConfigPaths) -> None:
+    paths.config_file.write_text(
+        "truenas: {enabled: auto}\nrsync: {preserve_ownership: true, ownership: preserve}\n"
+    )
+    with pytest.raises(ConfigError) as exc:
+        load_config(paths, EnvSettings())
+    assert exc.value.problems == [
+        "truenas.enabled: removed in 3.0: the TrueNAS card is on when TRUENAS_API_KEY is set",
+        "rsync.preserve_ownership: removed in 3.0: write rsync.ownership: preserve, or off",
+    ]
+
+
+def test_a_bare_remote_section_and_an_unknown_key_in_it_are_refused(paths: ConfigPaths) -> None:
+    # What is left when every line under `remote:` was commented out
+    paths.config_file.write_text("remote:\nfolders: []\n")
+    with pytest.raises(ConfigError) as exc:
+        load_config(paths, EnvSettings())
+    assert exc.value.problems == [
+        "remote: this section moved to the environment in 3.0; take it out of config.yaml"
+    ]
+
+    paths.config_file.write_text("remote: {hots: nas.example}\n")
+    with pytest.raises(ConfigError) as exc:
+        load_config(paths, EnvSettings())
+    assert exc.value.problems == ["remote.hots: unknown key"]
+
+
+def test_moved_keys_and_other_mistakes_are_reported_together(paths: ConfigPaths) -> None:
+    paths.config_file.write_text("remote: {user: backup}\nschedule: {cron: whenever}\n")
+    with pytest.raises(ConfigError) as exc:
+        load_config(paths, EnvSettings())
+    assert exc.value.problems == [
+        "remote.user: moved to the environment in 3.0: set REMOTE_USER, and take the key out of "
+        "config.yaml",
+        "schedule.cron: is not a valid cron expression (got 'whenever')",
+    ]
+
+
+def test_a_text_is_checked_like_the_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("REMOTE_HOST", "nas.example")
+    monkeypatch.setenv("REMOTE_USER", "backup")
+    config = config_from_text(MINIMAL, EnvSettings())
+    assert config.remote.host == "nas.example" and [f.name for f in config.folders] == ["docs"]
+
+    with pytest.raises(ConfigError, match=r"remote\.host: moved to the environment"):
+        config_from_text(MINIMAL + "remote: {host: nas.example}\n", EnvSettings())
+    assert config_from_text("", EnvSettings()).folders == [], "an empty file is all defaults"
 
 
 def test_invalid_yaml_is_reported_with_the_file_name(paths: ConfigPaths) -> None:
@@ -124,10 +232,10 @@ def test_non_mapping_top_level_is_reported(paths: ConfigPaths) -> None:
         load_config(paths, EnvSettings())
 
 
+@pytest.mark.usefixtures("destination")
 def test_validation_problems_name_the_dotted_path(paths: ConfigPaths) -> None:
     paths.config_file.write_text(
         """
-remote: {host: nas, user: backup}
 schedule: {cron: whenever}
 folders:
   - source: /data/ok
@@ -147,6 +255,7 @@ folders:
     ]
 
 
+@pytest.mark.usefixtures("destination")
 def test_a_stray_word_in_a_folders_extra_options_is_reported(paths: ConfigPaths) -> None:
     paths.config_file.write_text(MINIMAL + "    extra_options: [X]\n")
     with pytest.raises(ConfigError) as exc:
@@ -164,7 +273,8 @@ def test_missing_required_field_is_reported(paths: ConfigPaths) -> None:
     assert "folders[0].destination: is required" in exc.value.problems
 
 
-def test_dump_redacts_secrets_by_default_and_reveals_on_request(
+@pytest.mark.usefixtures("destination")
+def test_the_dump_is_a_valid_file_followed_by_the_environment_as_comments(
     paths: ConfigPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     paths.config_file.write_text(MINIMAL)
@@ -172,12 +282,23 @@ def test_dump_redacts_secrets_by_default_and_reveals_on_request(
     monkeypatch.setenv("SSH_HOST_KEY_POLICY", "strict")
     config = load_config(paths, EnvSettings())
 
-    redacted = yaml.safe_load(dump_config(config, redact=True))
-    assert redacted["truenas"]["api_key"] == "**********"
-    assert redacted["remote"]["host_key_policy"] == "strict"
-    assert "1-topsecret" not in dump_config(config, redact=True)
+    redacted = dump_config(config, redact=True)
+    assert "1-topsecret" not in redacted
+    lines = redacted.splitlines()
+    start = lines.index("# from the environment, not part of config.yaml:")
+    assert lines[start + 1 :] == [
+        "#   REMOTE_HOST=nas.example",
+        "#   REMOTE_USER=backup",
+        "#   REMOTE_PORT=22",
+        "#   SSH_HOST_KEY_POLICY=strict",
+        "#   TRUENAS_API_KEY=**********",
+        "#   TRUENAS_VERIFY_TLS=false",
+    ]
+    # The YAML part can be written back as a config.yaml: nothing in it is refused
+    as_file = yaml.safe_load(redacted)
+    assert "remote" not in as_file and "api_key" not in as_file["truenas"]
+    assert as_file["folders"][0]["name"] == "docs"
+    paths.config_file.write_text(redacted)
+    assert load_config(paths, EnvSettings()).folders[0].name == "docs"
 
-    revealed = yaml.safe_load(dump_config(config, redact=False))
-    assert revealed["truenas"]["api_key"] == "1-topsecret"
-    assert revealed["remote"]["host_key_policy"] == "strict"
-    assert revealed["folders"][0]["name"] == "docs"
+    assert "#   TRUENAS_API_KEY=1-topsecret" in dump_config(config, redact=False).splitlines()

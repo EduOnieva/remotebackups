@@ -29,7 +29,7 @@ curl -X POST -H 'Content-Type: application/json' http://remotebackups:8080/api/r
 | `PUT /api/schedule` | Body `{"paused": true}` or `false`: skip scheduled runs until the container restarts. Answers `{"cron": "30 2 * * 1", "paused": true, "next_run_at": "..."}`. 400 when there is no schedule |
 | `POST /api/runs` | Start a run; body `{"delete": false, "dry_run": false, "folders": ["documents"]}`, all optional. 202 with the run id, 409 while a run is active, 400 for an unknown folder or an invalid configuration |
 | `POST /api/runs/current/cancel` | Stop the active run. 202, or 404 when none is active |
-| `POST /api/notify/test` | Send a test message to `notify.url`. 204, 400 when no URL is set, 502 with the reason when it was not delivered |
+| `POST /api/notify/test` | Send a test message to the webhook (`NOTIFY_URL`). 204, 400 when none is set, 502 with the reason when it was not delivered |
 | `POST /api/remote/check` | Probe the SSH login now; answers like the `remote` object of the status. 409 while a run is active |
 | `GET /api/runs?limit=20` | Run summaries, newest first, up to 500 |
 | `GET /api/runs/{id}` | One run with its per-folder results and rsync statistics |
@@ -37,7 +37,7 @@ curl -X POST -H 'Content-Type: application/json' http://remotebackups:8080/api/r
 | `GET /api/runs/{id}/log/download` | The whole log file as a download; 404 when the run has no log |
 | `GET /api/runs/{id}/log/stream` | The log as Server-Sent Events from byte `start`, live while the run is going |
 | `DELETE /api/runs` | Delete all history. 204, or 409 while a run is active |
-| `GET /api/config` | The effective configuration, secrets masked |
+| `GET /api/config` | The effective configuration, secrets masked: the keys of `config.yaml`, and `remote`, the TrueNAS connection and `notify.url` as the environment gives them |
 | `GET /api/truenas` | Pools (usage, health, scrub) and alerts as the TrueNAS card shows them, below |
 | `GET /api/pool_status` | The v1 shape for dashboards, below |
 
@@ -155,7 +155,7 @@ Sizes are bytes. `free` is the pool's `FREE` from `pool.query`, which includes t
 keeps back; `available` is the root dataset's `available` from `pool.dataset.query`, what can
 still be written, and is what the card and `/api/pool_status` show (`null` when TrueNAS did
 not return the root dataset). `used_pct` is `allocated` over `size`. `alias` follows
-`TRUENAS_POOL_ALIASES` and is the pool's name without one. `rank` orders the alerts, higher
+`truenas.pool_aliases` and is the pool's name without one. `rank` orders the alerts, higher
 is more urgent: `INFO` 0, `NOTICE` 1, `WARNING` 3, `ERROR` 4, `CRITICAL` 5, `ALERT` 6,
 `EMERGENCY` 7, any other level 2. When the NAS cannot be reached, `error` carries the message
 and the lists are empty; without TrueNAS the answer is `{"enabled": false, ...}` with no pools.
@@ -170,7 +170,7 @@ and the lists are empty; without TrueNAS the answer is `{"enabled": false, ...}`
 one key per pool come from TrueNAS. A pool's value is the space left to write, its root
 dataset's `available` in decimal TB (`zpool list` shows `FREE` in TiB, before ZFS's slop
 space), or `"unknown"` when the root dataset is missing; the pool keys follow
-`TRUENAS_POOL_ALIASES`. Without TrueNAS the answer is `{"sync_errors": 0, "truenas": "disabled"}`,
+`truenas.pool_aliases`. Without TrueNAS the answer is `{"sync_errors": 0, "truenas": "disabled"}`,
 and when the NAS cannot be reached `{"sync_errors": 0, "error": "Failed to connect to TrueNAS: ..."}`.
 
 ## Dashboards

@@ -72,5 +72,5 @@ script that reads the DOM after those updates should do the same with `setInterv
 
 ## Dates, clock and language
 
-`UI_LOCALE` (a BCP 47 tag such as `es-ES`) and `UI_CLOCK` (`24h` or `12h`) set the date
-format, without touching the files. The page's own words are English only.
+`ui.locale` (a BCP 47 tag such as `es-ES`) and `ui.clock` (`24h` or `12h`) in `config.yaml`
+set the date format, without touching these files. The page's own words are English only.

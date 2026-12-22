@@ -180,7 +180,7 @@ class TestProbe:
         setup = SshSetup(paths, RemoteConfig())
         result = await setup.probe(setup.prepare())
 
-        assert result == ProbeResult(False, "remote.host and remote.user not set")
+        assert result == ProbeResult(False, "REMOTE_HOST and REMOTE_USER not set")
         assert not args_file.exists()
 
     async def test_changed_host_key_is_explained(

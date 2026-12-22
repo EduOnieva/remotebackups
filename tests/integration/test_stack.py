@@ -66,8 +66,14 @@ class Folder:
         return text
 
 
+# No scheduled run may start in the middle of a test: the schedule is a key of the file
+NO_SCHEDULE = 'schedule:\n  cron: ""\n'
+
+
 def write_config(*folders: Folder) -> None:
-    (APP_CONFIG / "config.yaml").write_text("folders:\n" + "".join(f.as_yaml() for f in folders))
+    (APP_CONFIG / "config.yaml").write_text(
+        NO_SCHEDULE + "folders:\n" + "".join(f.as_yaml() for f in folders)
+    )
 
 
 def run_record(client: httpx.Client, run_id: str) -> dict[str, object]:
@@ -115,7 +121,11 @@ def test_first_start_wrote_a_config(app: httpx.Client) -> None:
     assert not (APP_CONFIG / "config.example.yaml").exists()
     status = app.get("/api/status").json()
     assert status["state"] == "idle"
-    assert status["schedule"] is None, "CRON_SCHEDULE is empty in the stack"
+    assert status["schedule"] == "30 2 * * 1", "the default of the file written at first start"
+    # What the stack's compose file sets is the whole destination: nothing of it is in the file
+    assert status["remote"]["host"] == "sshd" and status["remote"]["user"] == "backup"
+    written = (APP_CONFIG / "config.yaml").read_text().splitlines()
+    assert not any(line.startswith("remote:") for line in written)
     # The first SSH probe runs in the background after the web server is up, so it may still
     # be in flight when the stack reports healthy
     wait_until(lambda: app.get("/api/status").json()["remote"]["ok"] is not None, 30, "the probe")
@@ -314,7 +324,8 @@ def _check_password_instance(client: httpx.Client) -> None:
     status = client.get("/api/status").json()
     assert status["remote"]["ok"] is True, status["remote"]
     Path("/appconfig-password/config.yaml").write_text(
-        "folders:\n  - source: /data/docs\n    destination: /mnt/backup/password/docs\n"
+        NO_SCHEDULE
+        + "folders:\n  - source: /data/docs\n    destination: /mnt/backup/password/docs\n"
     )
     record = run_and_wait(client)
     assert record["outcome"] == "completed", record

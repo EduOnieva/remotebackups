@@ -33,7 +33,8 @@ src/remotebackups/
   logging_setup.py
                   logging to stderr; uvicorn's access log kept to warnings
   paths.py        where files live: /config, the runtime dir, /run/secrets
-  config/         schema.py (pydantic models), env.py (variables, FILE__), loader.py (merge, validate), paused.py,
+  config/         schema.py (pydantic models), env.py (variables, FILE__), loader.py (the file plus the
+                  environment's own settings, validated), paused.py,
                   config.example.yaml (the template written on first start)
   sync/           engine.py (one run at a time), command.py (the rsync argv), executor.py (the process,
                   signals), ssh.py (key copy, ssh config, probe), history.py (records on disk),

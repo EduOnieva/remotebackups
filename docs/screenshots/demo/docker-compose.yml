@@ -37,10 +37,8 @@ services:
       - REMOTE_HOST=nas.lan
       - REMOTE_USER=backup
       - TZ=Europe/Madrid
-      - UI_LOCALE=en-GB
       - TRUENAS_API_KEY=demo-key
       - TRUENAS_HOST=host.docker.internal:8443
-      - TRUENAS_POOL_ALIASES=tank:disk-0,vault:disk-1
     volumes:
       - keys:/run/secrets:ro
       - ./config:/config

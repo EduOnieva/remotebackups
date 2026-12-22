@@ -73,8 +73,10 @@ folders:
    The certificate of a home NAS is usually self-signed, so `TRUENAS_VERIFY_TLS` defaults to
    `false`. If you have a real certificate, set it to `true`.
 
-   `TRUENAS_POOL_ALIASES=tank:disk-0,vault:disk-1` renames pools in the card and the API, so
-   dashboards keep their keys when a pool is rebuilt under another name.
+   `truenas.pool_aliases` in `config.yaml`, such as `{tank: disk-0, vault: disk-1}`,
+   renames pools in the card and the API, so dashboards keep their keys when a pool is
+   rebuilt under another name. It is the one TrueNAS setting of the file; the connection is
+   in the environment.
 
 A sleeping or rebooting NAS is normal. The Remote card says "no" with the ssh message, the
 TrueNAS card says it could not connect, and both come back on their own; nothing is logged

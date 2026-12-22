@@ -12,6 +12,8 @@ app_url() { "${compose[@]}" port app 8080 2>/dev/null || true; }
 # A slow copy into a destination nobody has filled yet, so the run is still going when we stop
 dest="/mnt/backup/key/big-stop-$(date +%s)"
 "${compose[@]}" exec -T app sh -c "cat > /config/config.yaml <<EOF
+schedule:
+  cron: ''
 folders:
   - name: big
     source: /data/big

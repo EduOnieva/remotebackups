@@ -78,7 +78,6 @@ class TestRsync:
         parsed = RsyncConfig()
         assert parsed.options == ["-a", "-v", "-z", "--partial", "--stats"]
         assert parsed.ownership is Ownership.OFF
-        assert parsed.preserve_ownership is None
         assert "lost+found" in parsed.excludes
 
     @pytest.mark.parametrize(
@@ -137,17 +136,9 @@ class TestRsync:
 
 
 class TestOwnership:
-    @pytest.mark.parametrize(("old", "mode"), [(True, Ownership.PRESERVE), (False, Ownership.OFF)])
-    def test_preserve_ownership_still_works(self, old: bool, mode: Ownership) -> None:
-        assert RsyncConfig(preserve_ownership=old).ownership is mode
-
-    def test_both_switches_must_agree(self) -> None:
-        assert (
-            RsyncConfig(ownership="preserve", preserve_ownership=True).ownership
-            is Ownership.PRESERVE
-        )
-        with pytest.raises(ValidationError, match="set ownership or the older preserve_ownership"):
-            RsyncConfig(ownership="fake-super", preserve_ownership=True)
+    def test_the_older_switch_is_gone(self) -> None:
+        with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+            RsyncConfig.model_validate({"preserve_ownership": True})
 
     def test_a_folder_may_set_its_own(self) -> None:
         folder = FolderConfig(source="/data/x", destination="/mnt/x", ownership="fake-super")
@@ -203,23 +194,15 @@ class TestRemote:
 
 
 class TestTrueNAS:
-    def test_auto_is_off_without_key(self) -> None:
+    def test_the_card_is_off_without_a_key(self) -> None:
         assert TrueNASConfig().is_enabled is False
 
-    def test_auto_is_on_with_key(self) -> None:
+    def test_the_card_is_on_with_a_key(self) -> None:
         assert TrueNASConfig(api_key="1-abc").is_enabled is True
 
-    @pytest.mark.parametrize("raw", ["false", "0", "no", "off"])
-    def test_explicit_off_beats_key(self, raw: str) -> None:
-        assert TrueNASConfig(enabled=raw, api_key="1-abc").is_enabled is False
-
-    def test_explicit_on_without_key_is_an_error(self) -> None:
-        with pytest.raises(ValidationError, match="no API key is configured"):
-            TrueNASConfig(enabled="true")
-
-    def test_garbage_tristate_is_rejected(self) -> None:
-        with pytest.raises(ValidationError, match="must be auto, true or false"):
-            TrueNASConfig(enabled="maybe")
+    def test_there_is_no_switch_beside_the_key(self) -> None:
+        with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
+            TrueNASConfig.model_validate({"enabled": False, "api_key": "1-abc"})
 
 
 class TestConfig:
@@ -239,8 +222,10 @@ class TestConfig:
             Config(ui={"clock": "24"})
 
     def test_folders_require_remote_host_and_user(self) -> None:
-        with pytest.raises(ValidationError, match=r"remote\.host and remote\.user are required"):
+        with pytest.raises(ValidationError, match="REMOTE_HOST and REMOTE_USER are required"):
             Config(folders=[folder()])
+        with pytest.raises(ValidationError, match="REMOTE_USER is required to back up folders"):
+            Config(remote={"host": "nas.example"}, folders=[folder()])
 
     def test_only_enabled_folders_require_a_remote(self) -> None:
         parsed = Config(folders=[folder(enabled=False)])

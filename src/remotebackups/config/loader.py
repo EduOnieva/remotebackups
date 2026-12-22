@@ -1,4 +1,9 @@
-"""Read `config.yaml`, overlay the environment and validate, or explain what is wrong."""
+"""Read `config.yaml`, add what the environment holds, and validate, or explain what is wrong.
+
+Since 3.0 every setting has one home. The file says what is copied, when and how, and how the
+page looks. The environment says whom the container talks to and with which keys. Nothing can
+be set in both places, so nothing overrides anything.
+"""
 
 import logging
 from importlib.resources import files
@@ -16,6 +21,32 @@ logger = logging.getLogger(__name__)
 
 EXAMPLE_TEXT = (files("remotebackups.config") / "config.example.yaml").read_text(encoding="utf-8")
 
+# The settings that live in the environment only, and the variable that holds each. The file
+# may not hold them; the loader fills them into the configuration from there, so the rest of
+# the code reads `config.remote.host` as before
+ENVIRONMENT_KEYS: dict[tuple[str, str], str] = {
+    ("remote", "host"): "REMOTE_HOST",
+    ("remote", "user"): "REMOTE_USER",
+    ("remote", "port"): "REMOTE_PORT",
+    ("remote", "ssh_key"): "SSH_KEY",
+    ("remote", "password"): "SSH_PASSWORD",
+    ("remote", "host_key_policy"): "SSH_HOST_KEY_POLICY",
+    ("remote", "host_key"): "SSH_HOST_KEY",
+    ("truenas", "host"): "TRUENAS_HOST",
+    ("truenas", "api_key"): "TRUENAS_API_KEY",
+    ("truenas", "username"): "TRUENAS_USERNAME",
+    ("truenas", "verify_tls"): "TRUENAS_VERIFY_TLS",
+    ("notify", "url"): "NOTIFY_URL",
+}
+SECRET_VARIABLES = frozenset({"SSH_PASSWORD", "TRUENAS_API_KEY", "NOTIFY_URL"})
+# Keys of 2.x that are gone altogether, and what to do instead
+REMOVED_KEYS: dict[tuple[str, str], str] = {
+    ("truenas", "enabled"): "the TrueNAS card is on when TRUENAS_API_KEY is set",
+    ("rsync", "preserve_ownership"): "write rsync.ownership: preserve, or off",
+}
+# A section the file may not hold at all, not even empty
+ENVIRONMENT_SECTIONS = frozenset({"remote"})
+
 
 class ConfigError(Exception):
     """One or more problems with the configuration, each already phrased for a human."""
@@ -26,20 +57,29 @@ class ConfigError(Exception):
 
 
 def load_config(paths: ConfigPaths, env: EnvSettings) -> Config:
-    """The effective configuration: defaults, then the file, then the environment.
-
-    The environment overrides the file key by key, except RSYNC_EXTRA_OPTIONS, which adds to
-    the file's rsync.extra_options.
-    """
-    file_values = _read_config_file(paths)
-    merged = _deep_merge(file_values, _append_extra_options(file_values, env.config_overrides()))
-    try:
-        config = Config.model_validate(merged)
-    except ValidationError as exc:
-        raise ConfigError(format_validation_errors(exc)) from exc
+    """The effective configuration: the file's settings and the environment's, each from its
+    one home, plus what the UI paused."""
+    text = paths.config_file.read_text(encoding="utf-8") if paths.config_file.exists() else ""
+    config = config_from_text(text, env, str(paths.config_file))
     pauses = Pauses(paths.pauses_file).read()
     config.set_paused(pauses.folders)
     config.set_schedule_paused(pauses.schedule)
+    return config
+
+
+def config_from_text(text: str, env: EnvSettings, where: str = "config.yaml") -> Config:
+    """What a config.yaml with this text gives, together with the environment.
+
+    The one check of the file: at start, before every run, and for whoever wants to know
+    whether a text would be accepted before it is written.
+    """
+    problems, kept = _only_file_keys(_parse(text, where))
+    try:
+        config = Config.model_validate(_with_environment(kept, env))
+    except ValidationError as exc:
+        raise ConfigError(problems + format_validation_errors(exc)) from exc
+    if problems:
+        raise ConfigError(problems)
     return config
 
 
@@ -60,10 +100,23 @@ def ensure_config_files(paths: ConfigPaths) -> bool:
 
 
 def dump_config(config: Config, *, redact: bool) -> str:
-    """The effective configuration as YAML, secrets masked unless asked otherwise."""
-    data = config.model_dump(mode="json" if redact else "python")
-    text = yaml.safe_dump(_reveal_secrets(data), sort_keys=False, allow_unicode=True)
-    # safe_dump cannot emit comments, and these are not keys anyone can write in the file
+    """The configuration as text: the file's part as YAML, then the environment's as comments.
+
+    The YAML holds only what config.yaml may hold, so it can be written back as it is.
+    Secrets are masked unless asked otherwise.
+    """
+    data = _reveal_secrets(config.model_dump(mode="json" if redact else "python"))
+    from_environment = []
+    for (section, key), variable in ENVIRONMENT_KEYS.items():
+        value = data[section].pop(key)
+        if value is not None:
+            shown = str(value).lower() if isinstance(value, bool) else value
+            from_environment.append(f"#   {variable}={shown}\n")
+    for section in ENVIRONMENT_SECTIONS:
+        del data[section]
+    text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
+    # safe_dump cannot emit comments, and none of these is a key anyone can write in the file
+    text += "# from the environment, not part of config.yaml:\n" + "".join(from_environment)
     if config.paused_folders:
         paused = ", ".join(sorted(config.paused_folders))
         text += f"# folders paused from the UI until the container restarts: {paused}\n"
@@ -87,47 +140,65 @@ def format_validation_errors(exc: ValidationError) -> list[str]:
     return problems
 
 
-def _read_config_file(paths: ConfigPaths) -> dict[str, Any]:
-    if not paths.config_file.exists():
-        return {}
+def _parse(text: str, where: str) -> dict[str, Any]:
     try:
-        loaded = yaml.safe_load(paths.config_file.read_text(encoding="utf-8"))
+        loaded = yaml.safe_load(text)
     except yaml.YAMLError as exc:
-        raise ConfigError([f"{paths.config_file}: invalid YAML: {exc}"]) from exc
+        raise ConfigError([f"{where}: invalid YAML: {exc}"]) from exc
     if loaded is None:
         return {}
     if not isinstance(loaded, dict):
-        raise ConfigError([f"{paths.config_file}: the top level must be a mapping of sections"])
+        raise ConfigError([f"{where}: the top level must be a mapping of sections"])
     return loaded
 
 
-def _append_extra_options(file_values: dict[str, Any], overrides: dict[str, Any]) -> dict[str, Any]:
-    """RSYNC_EXTRA_OPTIONS goes after the file's rsync.extra_options instead of replacing them.
+def _only_file_keys(file_values: dict[str, Any]) -> tuple[list[str], dict[str, Any]]:
+    """Take out what the file may no longer hold, with one line for each key that says where
+    it lives now. What is left goes on to the ordinary validation."""
+    problems: list[str] = []
+    kept: dict[str, Any] = {}
+    for section, values in file_values.items():
+        if not isinstance(values, dict):
+            if section in ENVIRONMENT_SECTIONS:
+                problems.append(
+                    f"{section}: this section moved to the environment in 3.0; take it out of "
+                    "config.yaml"
+                )
+            else:
+                kept[section] = values
+            continue
+        rest = {}
+        for key, value in values.items():
+            variable = ENVIRONMENT_KEYS.get((section, key))
+            if variable is not None:
+                how = f"set {variable}"
+                if variable in SECRET_VARIABLES:
+                    how += f", best as FILE__{variable}"
+                problems.append(
+                    f"{section}.{key}: moved to the environment in 3.0: {how}, and take the "
+                    "key out of config.yaml"
+                )
+            elif (section, key) in REMOVED_KEYS:
+                problems.append(f"{section}.{key}: removed in 3.0: {REMOVED_KEYS[section, key]}")
+            else:
+                rest[key] = value
+        # An emptied `remote:` is left out; one with an unknown key goes on to be reported
+        if rest or section not in ENVIRONMENT_SECTIONS:
+            kept[section] = rest
+    return problems, kept
 
-    The merge replaces lists whole; this list alone is joined, file first, so a value flag in
-    the environment still wins. A file value that is not a list is kept for validation to
-    report, rather than hidden behind the environment's.
-    """
-    env_options = overrides.get("rsync", {}).get("extra_options")
-    file_rsync = file_values.get("rsync")
-    file_options = file_rsync.get("extra_options") if isinstance(file_rsync, dict) else None
-    if env_options is None or file_options is None:
-        return overrides
-    rsync = dict(overrides["rsync"])
-    if isinstance(file_options, list):
-        rsync["extra_options"] = [*file_options, *env_options]
-    else:
-        del rsync["extra_options"]
-    return {**overrides, "rsync": rsync}
 
-
-def _deep_merge(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
-    merged = dict(base)
-    for key, value in overlay.items():
-        if isinstance(value, dict) and isinstance(merged.get(key), dict):
-            merged[key] = _deep_merge(merged[key], value)
-        else:
-            merged[key] = value
+def _with_environment(file_values: dict[str, Any], env: EnvSettings) -> dict[str, Any]:
+    """The file's settings with the environment's own added: two homes, no key in both."""
+    merged = dict(file_values)
+    for (section, key), variable in ENVIRONMENT_KEYS.items():
+        value = getattr(env, variable.lower())
+        if value is None:
+            continue
+        current = merged.get(section, {})
+        # A section the file wrote as something else than a mapping is the validation's to report
+        if isinstance(current, dict):
+            merged[section] = {**current, key: value}
     return merged
 
 

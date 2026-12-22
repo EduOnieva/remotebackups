@@ -79,10 +79,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ValueError as exc:
         # Field problems arrive wrapped; a FILE__ variable pointing nowhere is a bare ValueError
         problems = format_validation_errors(exc) if isinstance(exc, ValidationError) else [str(exc)]
-        # A rule that spans several variables has no field of its own to name
-        return _report(
-            ConfigError([f"environment: {p.removeprefix('config: ')}" for p in problems])
-        )
+        # A rule that spans several variables has no field of its own to name, and may carry
+        # one line for each variable it found
+        lines = [line for p in problems for line in p.removeprefix("config: ").split("\n")]
+        return _report(ConfigError([f"environment: {line}" for line in lines]))
     configure_logging(env.log_level)
     paths = ConfigPaths(
         config_dir=env.config_dir, runtime_dir=env.runtime_dir, secrets_dir=env.secrets_dir

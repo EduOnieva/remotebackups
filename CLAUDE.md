@@ -42,7 +42,7 @@ src/remotebackups/
   cli.py        run, check-config, print-config, print-example-config, run-once, healthcheck
   scheduler.py  the cron loop
   clock.py      time as a dependency
-  notify.py     the webhook messages (notify.url): which runs and checks deserve one
+  notify.py     the webhook messages (NOTIFY_URL): which runs and checks deserve one
   config/       schema.py (pydantic models), env.py (variables, FILE__), loader.py, paused.py
   sync/         engine.py (one run at a time), command.py (the rsync command), executor.py,
                 ssh.py (key, ssh config, probe), history.py, log.py, stats.py, exit_codes.py

@@ -1,8 +1,18 @@
 # Configuration
 
-Three layers, each overriding the one before: built-in defaults, then `/config/config.yaml`,
-then environment variables. The recommended split is connection and secrets in the
-environment, folders and rsync options in the file.
+A setting has one home, and nothing overrides anything.
+
+- **The environment**, which is the compose file: whom the container talks to (the
+  destination, a TrueNAS, the webhook, the sign-in provider), with which keys, and what
+  locks the page.
+- **`/config/config.yaml`**: what is copied, when and how, and how the page looks.
+
+No setting can be given in both places. A key of the environment written into the file is
+refused with a line that names its variable, such as `remote.host: moved to the environment
+in 3.0: set REMOTE_HOST`. A variable whose setting lives in the file stops the start with a
+line that names its key, such as `CRON_SCHEDULE is no longer read: set schedule.cron in
+config.yaml`: it is refused rather than ignored, because ignoring it would quietly put the
+schedule back to its default.
 
 `config.yaml` is read at startup and again before every run and every minute by the
 scheduler, so editing folders or the cron expression never needs a restart. A file that does
@@ -17,7 +27,7 @@ Two commands help:
 
 ```bash
 docker exec remotebackups remotebackups check-config          # validate and summarise
-docker exec remotebackups remotebackups print-config --redact  # the effective result as YAML
+docker exec remotebackups remotebackups print-config --redact  # the file's part as YAML, then the environment's
 ```
 
 ## Environment variables
@@ -30,21 +40,12 @@ docker exec remotebackups remotebackups print-config --redact  # the effective r
 | `SSH_KEY` | `/run/secrets/ssh_key` | Path of the private key inside the container. A bare name is looked up under `/run/secrets` |
 | `SSH_PASSWORD` | | Password authentication through `sshpass` instead of a key. Works; a key is the recommendation |
 | `SSH_HOST_KEY_POLICY` | `tofu` | `tofu` pins the host key on first use and refuses changes; `strict` requires an already known key; `insecure` ignores host keys |
-| `CRON_SCHEDULE` | `30 2 * * 1` | Five-field cron expression in `TZ`. Empty disables scheduled runs |
-| `SCHEDULED_RSYNC_TIMEOUT` | `3600` | Seconds of rsync inactivity before a *scheduled* run gives up on a folder (`--timeout`). `0` disables. Manual runs never time out |
-| `RSYNC_EXTRA_OPTIONS` | | Extra rsync flags for every folder, split like a shell line: `--bwlimit=20m --chmod=D755,F644`. Added after `rsync.extra_options` from the file rather than replacing them, the one variable that adds instead of overriding |
-| `TRUENAS_API_KEY` | | Enables the TrueNAS card and the pool details in `/api/pool_status` |
+| `SSH_HOST_KEY` | | A pinned host key: the line `ssh-keyscan` prints, without the host name in front, such as `ssh-ed25519 AAAA...`. With it the policy is `strict` |
+| `TRUENAS_API_KEY` | | The TrueNAS card and the pool details in `/api/pool_status` are on when this is set; there is no other switch |
 | `TRUENAS_HOST` | `REMOTE_HOST` | TrueNAS address when the API is not on the SSH host; may carry a port, `nas:8443` |
 | `TRUENAS_USERNAME` | | The API key's user. Set it on TrueNAS 25.04 and later: the card then logs in with `auth.login_ex`; without it, with the older method that TrueNAS removes in release 28 |
-| `TRUENAS_POOL_ALIASES` | | Rename pools in the UI and the API: `tank:disk-0,vault:disk-1` |
 | `TRUENAS_VERIFY_TLS` | `false` | Verify the TrueNAS certificate; home NAS boxes usually have a self-signed one |
-| `TRUENAS_ENABLED` | `auto` | `auto` means on when an API key is set; `true` without a key is an error |
-| `HISTORY_KEEP_DAYS` | `40` | Run records and logs older than this are deleted at startup and after every run |
-| `UI_DARK_THEME` | `true` | Dark or light theme |
-| `UI_LOCALE` | browser's | Date format in the UI as a BCP 47 tag, `es-ES`, `en-GB`, `de` |
-| `UI_CLOCK` | `24h` | `24h` or `12h` |
 | `NOTIFY_URL` | | The webhook that gets a message when a backup needs attention; pass it as `FILE__NOTIFY_URL` when it carries a token. See [[Operations]] |
-| `NOTIFY_NAME` | `remotebackups` | This instance's name at the start of each message |
 | `WEB_TOKEN` | | When set, the page and the API want this token; 16 characters or more. Prefer `FILE__WEB_TOKEN`. See [[Networking]] |
 | `WEB_READ_TOKEN` | | A token for a dashboard card: as a Bearer token it reads `GET /api/status` and `GET /api/pool_status` and nothing else. 16 characters or more, different from `WEB_TOKEN`, and only beside `WEB_TOKEN` or the sign-in. See [[Networking]] |
 | `OIDC_ISSUER` | | The sign-in provider's issuer address, exactly as its discovery document names it; for Authentik `https://<authentik>/application/o/<application slug>/`, with the slash at the end. Everything else is read from `<issuer>.well-known/openid-configuration`. See [[Networking]] |
@@ -63,35 +64,34 @@ docker exec remotebackups remotebackups print-config --redact  # the effective r
 | `SECRETS_DIR` | `/run/secrets` | Where the key is expected (`ssh_key`) and where a relative `SSH_KEY` is looked up |
 | `FILE__<VAR>` | | Read `<VAR>` from the named file; wins over a plain `<VAR>`. The way to pass `TRUENAS_API_KEY`, `SSH_PASSWORD`, `OIDC_CLIENT_SECRET` and the tokens |
 
-Every variable except `WEB_TOKEN`, `WEB_READ_TOKEN`, the `OIDC_` ones, `WEB_PUBLIC_URL`,
-`WEB_SESSION_SECRET`, `WEB_HOST`, `WEB_PORT`, `TZ`, `LOG_LEVEL`, `CONFIG_DIR`, `RUNTIME_DIR` and
-`SECRETS_DIR` has a matching key in `config.yaml`; the table below says which.
+None of these has a key in `config.yaml`.
+
+### The destination
+
+`REMOTE_HOST` and `REMOTE_USER` are required as soon as there is an enabled folder. With
+`SSH_HOST_KEY_POLICY=tofu` the destination's host key is written to
+`/config/ssh/known_hosts` on the first connection and any later change fails the connection
+with a message that says what to do. `strict` refuses a host that is not already in that
+file. `insecure` accepts anything and is for a throwaway test, not a backup. `SSH_HOST_KEY`
+pins the key from the compose file itself and switches the policy to `strict`; the value is
+the public key as `ssh-keyscan` prints it, without the host prefix.
 
 ## config.yaml
 
 Every key is optional. The file written on first start lists them all with comments;
 `remotebackups print-example-config` prints the current template after an upgrade. Unknown
-keys are an error, so a typo cannot be silently ignored.
+keys are an error, so a typo cannot be silently ignored. None of these keys has a variable.
 
 ```yaml
-remote:
-  host: 192.168.1.20          # REMOTE_HOST
-  user: backup                # REMOTE_USER
-  port: 22                    # REMOTE_PORT
-  ssh_key: null               # SSH_KEY
-  password: null              # SSH_PASSWORD; prefer FILE__SSH_PASSWORD in the environment
-  host_key_policy: tofu       # SSH_HOST_KEY_POLICY
-  host_key: null              # a pinned "ssh-ed25519 AAAA..." line; implies strict
-
 schedule:
-  cron: "30 2 * * 1"          # CRON_SCHEDULE; empty or null disables scheduled runs
-  rsync_timeout: 3600         # SCHEDULED_RSYNC_TIMEOUT
+  cron: "30 2 * * 1"          # empty or null disables scheduled runs
+  rsync_timeout: 3600         # seconds of rsync inactivity before a scheduled run gives up on a folder
 
 rsync:
   options: ["-a", "-v", "-z", "--partial", "--stats"]
   ownership: "off"            # off adds --no-owner --no-group; preserve adds nothing;
                               # fake-super adds --numeric-ids -M--fake-super
-  extra_options: []           # appended to every folder; RSYNC_EXTRA_OPTIONS adds after these
+  extra_options: []           # appended to every folder
   excludes: ["*.Trash*", "lost+found", "System Volume Information", ".DS_Store", "Thumbs.db", "desktop.ini", ".venv"]
 
 folders:
@@ -106,38 +106,22 @@ folders:
     enabled: true                    # false keeps it listed but skipped
 
 truenas:
-  enabled: auto               # TRUENAS_ENABLED
-  host: null                  # TRUENAS_HOST
-  api_key: null               # TRUENAS_API_KEY; prefer FILE__TRUENAS_API_KEY in the environment
-  username: null              # TRUENAS_USERNAME: the API key's user, for the current login
-  verify_tls: false           # TRUENAS_VERIFY_TLS
-  pool_aliases: {}            # TRUENAS_POOL_ALIASES
+  pool_aliases: {}            # rename pools in the card and the API, e.g. {tank: disk-0}
   cache_seconds: 30           # how long an answer from the NAS is reused
 
 notify:
-  url: null                   # NOTIFY_URL; prefer FILE__NOTIFY_URL in the environment
-  name: remotebackups         # NOTIFY_NAME: the instance's name in the messages
+  name: remotebackups         # the instance's name in the messages
   unreachable_after: 3        # failed checks in a row, five minutes apart, before a message
 
 ui:
-  dark_theme: true            # UI_DARK_THEME
-  locale: null                # UI_LOCALE
-  clock: 24h                  # UI_CLOCK
+  dark_theme: true
+  locale: null                # a BCP 47 tag such as es-ES, en-GB, de; null: the browser's
+  clock: 24h                  # 24h or 12h
 
 history:
-  keep_days: 40               # HISTORY_KEEP_DAYS
+  keep_days: 40               # run records and logs older than this are deleted
   max_log_bytes: 52428800     # per-run log cap, 50 MiB; beyond it rsync lines are counted, not stored
 ```
-
-### remote
-
-`host` and `user` are required as soon as there is an enabled folder. With
-`host_key_policy: tofu` the destination's host key is written to `/config/ssh/known_hosts`
-on the first connection and any later change fails the connection with a message that says
-what to do. `strict` refuses a host that is not already in that file. `insecure` accepts
-anything and is for a throwaway test, not a backup. A `host_key` line pins the key from the
-configuration itself and switches the policy to `strict`; the line is the public key as
-`ssh-keyscan` prints it, without the host prefix.
 
 ### schedule
 
@@ -165,20 +149,17 @@ Every entry in these lists must be one whole option starting with `-`. rsync rea
 without a dash as one more source to copy into the folder's destination, so a stray `X`
 or `data` would add files you did not mean to back up; such an entry is refused. A value
 goes in the same entry as its option: `--exclude=cache/`, `--bwlimit=20m`, `-T/tmp`, not
-`["--exclude", "cache/"]`. The same holds for `RSYNC_EXTRA_OPTIONS`, which is split like a
-shell line: `--bwlimit=20m '--exclude=a b'`.
+`["--exclude", "cache/"]`.
 
 `ownership` says what happens to owners and groups. `off`, the default, adds `--no-owner
 --no-group`: a destination user that is not root cannot set owners anyway. `preserve` keeps
 them for a root destination user. `fake-super` keeps them for any destination user, in an
 extended attribute; see [[Destinations]]. A folder's own `ownership:` wins over this one.
-The older `preserve_ownership: true` still works and means `preserve`; `false` means `off`.
-`excludes` become `--exclude=` arguments; the
-defaults cover trash folders, OS metadata and Python virtualenvs.
+`excludes` become `--exclude=` arguments; the defaults cover trash folders, OS metadata and
+Python virtualenvs.
 
 Flags go on the command line in this order: `options`, the ownership flags, the per-run
-flags, the excludes (global, then the folder's), `rsync.extra_options` (the file's, then
-`RSYNC_EXTRA_OPTIONS`), then the folder's
+flags, the excludes (global, then the folder's), `rsync.extra_options`, then the folder's
 `extra_options`, so a folder can override a global flag.
 
 ### folders
@@ -259,18 +240,21 @@ at the destination each night once the snapshot tool has reached its limit.
 
 ### truenas
 
-See [[Destinations]] for creating the API key. `host` defaults to `remote.host`; set it when
-the web UI of the NAS is not on the SSH address, and add `:port` when it is not on 443.
-`pool_aliases` renames pools in the card and in `/api/pool_status`, so a dashboard keeps a
+The connection is in the environment: the card is on when `TRUENAS_API_KEY` is set, and
+[[Destinations]] shows how to create the key. `TRUENAS_HOST` defaults to `REMOTE_HOST`; set
+it when the web UI of the NAS is not on the SSH address, and add `:port` when it is not on
+443. The file holds how the NAS is shown. `pool_aliases` renames pools in the card and in `/api/pool_status`, so a dashboard keeps a
 stable key when a pool is rebuilt under another name. `cache_seconds` may be `0`, which asks
 the NAS on every request.
 
 ### notify
 
-With `url` set, the service posts a message when a backup needs attention and again when it
-is fine; [[Operations]] lists the events and how common receivers take them. `url` must
-start with `http://` or `https://`, and is a secret like the API key: it often carries the
-receiver's token. `unreachable_after` is how many failed checks of the login in a row make a
+With `NOTIFY_URL` set in the environment, the service posts a message when a backup needs
+attention and again when it is fine; [[Operations]] lists the events and how common
+receivers take them. The address must start with `http://` or `https://`, and is a secret
+like the API key, since it often carries the receiver's token: pass it as `FILE__NOTIFY_URL`.
+`name` is this instance's name at the start of each message. `unreachable_after` is how many
+failed checks of the login in a row make a
 message; the check runs every five minutes.
 
 ### ui and history
@@ -286,12 +270,12 @@ still are, and the run's detail says how many lines were dropped.
 
 Values outside these ranges are refused like any other mistake:
 
-| Key | Accepted |
+| Setting | Accepted |
 |---|---|
-| `remote.port` | 1 to 65535 |
+| `REMOTE_PORT` | 1 to 65535 |
 | `schedule.rsync_timeout` | 0 or more; 0 disables |
 | `truenas.cache_seconds` | 0 or more |
 | `history.keep_days` | 1 or more |
 | `history.max_log_bytes` | 1048576 (1 MiB) or more |
 | `ui.clock` | `24h` or `12h` |
-| `remote.host_key_policy` | `tofu`, `strict` or `insecure` |
+| `SSH_HOST_KEY_POLICY` | `tofu`, `strict` or `insecure` |

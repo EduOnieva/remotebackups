@@ -510,7 +510,7 @@ async def test_a_test_message_that_fails_says_why(client: AsyncClient, harness: 
     assert response.json()["detail"] == "the message was not delivered: HTTP Error 404: Not Found"
 
     harness.config = harness.config.model_copy(update={"notify": NotifyConfig()})
-    harness.notify_error = NotifyError("notify.url is not set")
+    harness.notify_error = NotifyError("NOTIFY_URL is not set")
     assert (await client.post("/api/notify/test")).status_code == 400
 
 

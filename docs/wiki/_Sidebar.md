@@ -12,6 +12,5 @@
 
 **The project**
 - [[Development]]
-- [[Migrating from v1]]
 - [README](https://github.com/EduOnieva/remotebackups#readme)
 - [Changelog](https://github.com/EduOnieva/remotebackups/blob/main/CHANGELOG.md)

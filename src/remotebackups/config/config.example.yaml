@@ -1,32 +1,26 @@
 # remotebackups configuration
 #
-# This file is read at startup and again at the start of every run, so editing the
-# folders never needs a restart. Environment variables override the values here;
-# the recommended split is: connection and secrets in the environment, folders and
-# rsync options in this file. Every key is optional and the defaults are shown.
-
-# The host that receives the backups. Usually set with REMOTE_HOST and REMOTE_USER.
-remote:
-  # host: 100.64.0.9          # IP or MagicDNS name
-  # user: backup
-  port: 22                    # REMOTE_PORT
-  # ssh_key: null            # SSH_KEY: path of the private key. Default /run/secrets/ssh_key,
-                              # where the compose file mounts it read-only
-  # password: null            # SSH_PASSWORD; key auth is the default and the recommendation
-  host_key_policy: tofu       # tofu: trust on first use and pin | strict: must already be known | insecure
-  # host_key: null            # a pinned "ssh-ed25519 AAAA..." line; implies strict
+# This file says what is copied, when and how, and how the page looks. It is read at startup
+# and again at the start of every run, so editing it never needs a restart. Every key is
+# optional and the defaults are shown.
+#
+# What is not here lives in the environment only, in the compose file: the destination
+# (REMOTE_HOST, REMOTE_USER, REMOTE_PORT, SSH_KEY, SSH_PASSWORD, SSH_HOST_KEY_POLICY,
+# SSH_HOST_KEY), the TrueNAS connection (TRUENAS_API_KEY, TRUENAS_HOST, TRUENAS_USERNAME,
+# TRUENAS_VERIFY_TLS), the webhook (NOTIFY_URL) and the page's locks. No setting can be given
+# in both places, and a key of the environment written here is refused.
 
 schedule:
-  cron: "30 2 * * 1"          # CRON_SCHEDULE; empty or null disables scheduled runs. The UI can
-                              # pause the schedule until the container restarts
-  rsync_timeout: 3600         # SCHEDULED_RSYNC_TIMEOUT: seconds of rsync inactivity before a
-                              # scheduled run gives up on a folder. 0 disables. Manual runs never time out
+  cron: "30 2 * * 1"          # empty or null disables scheduled runs. The UI can pause the
+                              # schedule until the container restarts
+  rsync_timeout: 3600         # seconds of rsync inactivity before a scheduled run gives up on
+                              # a folder. 0 disables. Manual runs never time out
 
 rsync:
   options: ["-a", "-v", "-z", "--partial", "--stats"]   # base flags; --delete, --timeout and --dry-run are decided per run
   ownership: "off"            # off: files belong to the remote user. preserve: keeps owners, needs a root
                               # remote user. fake-super: keeps them in an extended attribute for any user
-  extra_options: []           # appended to every folder, e.g. ["--bwlimit=20m"]; RSYNC_EXTRA_OPTIONS adds after these
+  extra_options: []           # appended to every folder, e.g. ["--bwlimit=20m"]
   excludes: ["*.Trash*", "lost+found", "System Volume Information", ".DS_Store", "Thumbs.db", "desktop.ini", ".venv"]
 
 # One entry per folder to back up. `source` is the path inside the container, which is the
@@ -41,29 +35,25 @@ folders: []
 #    mirror: false             # true: --delete on every run of this folder, the scheduled ones too
 #    enabled: true             # false keeps it listed but skipped; the UI can also pause a folder until restart
 
-# Optional TrueNAS SCALE status (pools, alerts) for the UI card and /api/pool_status. A pool's
-# space is its root dataset's `available`, in decimal TB.
+# How a TrueNAS destination is shown. The card and the pool details of /api/pool_status are on
+# when TRUENAS_API_KEY is set in the environment. A pool's space is its root dataset's
+# `available`, in decimal TB.
 truenas:
-  enabled: auto               # auto: on when an API key is set | true | false (TRUENAS_ENABLED)
-  # host: null                # TRUENAS_HOST; defaults to remote.host
-  # api_key: null             # TRUENAS_API_KEY; prefer the environment or FILE__TRUENAS_API_KEY
-  # username: null            # TRUENAS_USERNAME: the API key's user; set it on TrueNAS 25.04 and later
-  verify_tls: false           # TRUENAS_VERIFY_TLS; home NAS boxes usually have a self-signed certificate
-  pool_aliases: {}            # rename pools in the response, e.g. {tank: disk-0} (TRUENAS_POOL_ALIASES=tank:disk-0)
-  cache_seconds: 30
+  pool_aliases: {}            # rename pools in the card and the response, e.g. {tank: disk-0}
+  cache_seconds: 30           # how long an answer from the NAS is reused
 
 # A message to a webhook when a backup fails or ends with errors, when the destination stays
-# unreachable, and when either is fine again. See the wiki's Operations page for receivers.
+# unreachable, and when either is fine again. The webhook's address is NOTIFY_URL in the
+# environment. See the wiki's Operations page for receivers.
 notify:
-  # url: null                 # NOTIFY_URL; prefer the environment or FILE__NOTIFY_URL
-  name: remotebackups         # NOTIFY_NAME: this instance's name in the messages
+  name: remotebackups         # this instance's name in the messages
   unreachable_after: 3        # failed login checks in a row, five minutes apart, before a message
 
 ui:
-  dark_theme: true            # UI_DARK_THEME
-  # locale: es-ES             # UI_LOCALE: date format in the UI; default is the browser's locale
-  clock: 24h                  # UI_CLOCK: 24h | 12h
+  dark_theme: true
+  # locale: es-ES             # date format in the UI; default is the browser's locale
+  clock: 24h                  # 24h | 12h
 
 history:
-  keep_days: 40               # HISTORY_KEEP_DAYS: runs older than this are deleted
+  keep_days: 40               # runs older than this are deleted
   max_log_bytes: 52428800     # per-run log cap (50 MiB); beyond it rsync lines are counted, not stored

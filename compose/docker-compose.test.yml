@@ -43,7 +43,6 @@ services:
     environment:
       - REMOTE_HOST=sshd
       - REMOTE_USER=backup
-      - CRON_SCHEDULE=
       - LOG_LEVEL=DEBUG
     volumes:
       - keys:/run/secrets:ro # the generated key lands at the default /run/secrets/ssh_key
@@ -68,7 +67,6 @@ services:
       - REMOTE_HOST=sshd
       - REMOTE_USER=pwuser
       - SSH_PASSWORD=testpass
-      - CRON_SCHEDULE=
     volumes:
       - app-password-config:/config
       - source:/data:ro

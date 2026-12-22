@@ -1,9 +1,11 @@
+import os
 from pathlib import Path
 
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from remotebackups.config.env import EnvSettings, parse_pool_aliases
+from remotebackups.config.env import REMOVED_VARIABLES, EnvSettings, left_over_variables
+from remotebackups.config.schema import HostKeyPolicy
 
 
 def test_defaults_when_nothing_is_set() -> None:
@@ -13,50 +15,76 @@ def test_defaults_when_nothing_is_set() -> None:
     assert env.web_port == 8080
     assert env.log_level == "INFO"
     assert env.tz == "Etc/UTC"
-    assert env.config_overrides() == {}
+    assert (env.remote_host, env.remote_user, env.remote_port) == (None, None, None)
+    assert env.truenas_api_key is None and env.notify_url is None
 
 
-def test_overrides_only_contain_set_values(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("REMOTE_HOST", "nas.tailnet.ts.net")
+def test_the_destination_and_its_keys_are_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("REMOTE_HOST", "nas.example")
     monkeypatch.setenv("REMOTE_USER", "backup")
-    monkeypatch.setenv("SCHEDULED_RSYNC_TIMEOUT", "0")
-    monkeypatch.setenv("HISTORY_KEEP_DAYS", "7")
-    monkeypatch.setenv("UI_DARK_THEME", "false")
-    monkeypatch.setenv("UI_LOCALE", "es-ES")
+    monkeypatch.setenv("REMOTE_PORT", "2222")
+    monkeypatch.setenv("SSH_KEY", "backup_key")
+    monkeypatch.setenv("SSH_HOST_KEY_POLICY", "strict")
+    monkeypatch.setenv("SSH_HOST_KEY", "ssh-ed25519 AAAAC3 nas")
 
-    assert EnvSettings().config_overrides() == {
-        "remote": {"host": "nas.tailnet.ts.net", "user": "backup"},
-        "schedule": {"rsync_timeout": 0},
-        "history": {"keep_days": 7},
-        "ui": {"dark_theme": False, "locale": "es-ES"},
-    }
-
-
-def test_empty_cron_is_passed_through_so_it_disables_the_schedule(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("CRON_SCHEDULE", "")
-    assert EnvSettings().config_overrides() == {"schedule": {"cron": ""}}
+    env = EnvSettings()
+    assert (env.remote_host, env.remote_user, env.remote_port) == ("nas.example", "backup", 2222)
+    assert env.ssh_key == "backup_key"
+    assert env.ssh_host_key_policy is HostKeyPolicy.STRICT
+    assert env.ssh_host_key == "ssh-ed25519 AAAAC3 nas"
 
 
-def test_extra_options_are_shell_split(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("RSYNC_EXTRA_OPTIONS", "--bwlimit=20m --exclude 'a b'")
-    assert EnvSettings().config_overrides()["rsync"] == {
-        "extra_options": ["--bwlimit=20m", "--exclude", "a b"]
-    }
+def test_a_port_out_of_range_is_refused_where_it_is_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("REMOTE_PORT", "70000")
+    with pytest.raises(ValidationError, match="remote_port"):
+        EnvSettings()
 
 
-def test_truenas_values(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_truenas_and_webhook_values(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TRUENAS_API_KEY", "1-secret")
-    monkeypatch.setenv("TRUENAS_POOL_ALIASES", "backup-disk-0:disk-0, backup-disk-1:disk-1")
+    monkeypatch.setenv("TRUENAS_HOST", "nas.example:8443")
     monkeypatch.setenv("TRUENAS_VERIFY_TLS", "true")
     monkeypatch.setenv("TRUENAS_USERNAME", "backup")
+    monkeypatch.setenv("NOTIFY_URL", "https://ntfy.example/backups")
 
-    truenas = EnvSettings().config_overrides()["truenas"]
-    assert truenas["username"] == "backup"
-    assert truenas["api_key"] == SecretStr("1-secret")
-    assert truenas["pool_aliases"] == {"backup-disk-0": "disk-0", "backup-disk-1": "disk-1"}
-    assert truenas["verify_tls"] is True
+    env = EnvSettings()
+    assert env.truenas_username == "backup"
+    assert env.truenas_api_key == SecretStr("1-secret")
+    assert env.truenas_host == "nas.example:8443"
+    assert env.truenas_verify_tls is True
+    assert env.notify_url == SecretStr("https://ntfy.example/backups")
+    assert "1-secret" not in repr(env) and "ntfy.example" not in repr(env)
+
+
+def test_the_webhook_must_be_a_web_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("NOTIFY_URL", "ntfy.example/backups")
+    with pytest.raises(ValidationError, match="must start with http:// or https://"):
+        EnvSettings()
+
+
+@pytest.mark.parametrize("name", sorted(REMOVED_VARIABLES))
+def test_a_variable_that_moved_to_the_file_is_refused_not_ignored(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    # Even empty: an empty CRON_SCHEDULE used to switch the schedule off
+    monkeypatch.setenv(name, "")
+    with pytest.raises(ValidationError, match=f"{name} is no longer read: "):
+        EnvSettings()
+
+
+def test_every_left_over_variable_gets_its_own_line_also_as_a_file_or_in_lower_case() -> None:
+    lines = left_over_variables(
+        {"FILE__CRON_SCHEDULE": "/run/secrets/cron", "ui_locale": "es-ES", "REMOTE_HOST": "nas"}
+    )
+    assert lines == [
+        "CRON_SCHEDULE is no longer read: set schedule.cron in config.yaml; take the variable out",
+        "UI_LOCALE is no longer read: set ui.locale in config.yaml; take the variable out",
+    ]
+    assert left_over_variables({"REMOTE_HOST": "nas", "TZ": "Europe/Madrid"}) == []
+
+
+def test_the_tests_run_without_left_over_variables() -> None:
+    assert left_over_variables(os.environ) == []
 
 
 def test_file_variable_reads_the_secret_from_disk(
@@ -89,16 +117,6 @@ def test_log_level_is_normalised_and_checked(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setenv("LOG_LEVEL", "loud")
     with pytest.raises(ValidationError, match="must be one of"):
         EnvSettings()
-
-
-@pytest.mark.parametrize("raw", ["no-colon", ":alias", "pool:"])
-def test_malformed_pool_alias_is_an_error(raw: str) -> None:
-    with pytest.raises(ValueError, match="is not 'pool:alias'"):
-        parse_pool_aliases(raw)
-
-
-def test_pool_aliases_tolerate_spaces_and_trailing_commas() -> None:
-    assert parse_pool_aliases(" tank : disk-0 ,") == {"tank": "disk-0"}
 
 
 @pytest.mark.parametrize(

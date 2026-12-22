@@ -150,7 +150,7 @@ async def test_without_a_url_nothing_is_sent(
     n.run_finished(run(RunOutcome.FAILED, failed=3))
     await settle(n)
     assert recorder.sent == []
-    with pytest.raises(NotifyError, match=r"notify\.url is not set"):
+    with pytest.raises(NotifyError, match="NOTIFY_URL is not set"):
         await n.send_test()
 
 

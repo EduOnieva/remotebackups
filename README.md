@@ -154,11 +154,12 @@ image: override the colour variables (`--bg`, `--card`, `--accent`, `--ok`, `--w
 
 ## Configuration
 
-Settings come from three layers: built-in defaults, then `/config/config.yaml`, then
-environment variables. The recommended split is connection and secrets in the environment,
-folders and rsync options in the file. `remotebackups print-config --redact` shows the result.
-Every key is described in the wiki's
-[Configuration](https://github.com/EduOnieva/remotebackups/wiki/Configuration) page.
+A setting has one home. The environment, which is the compose file, says whom the container
+talks to, with which keys, and what locks the page. `/config/config.yaml` says what is copied,
+when and how, and how the page looks. Nothing can be set in both places, so nothing overrides
+anything: a key of one home written in the other is refused with a line that says where it
+belongs. `remotebackups print-config --redact` shows both. Every setting is described in the
+wiki's [Configuration](https://github.com/EduOnieva/remotebackups/wiki/Configuration) page.
 
 A value in `environment:` is readable by anyone who can run `docker inspect`. For the TrueNAS
 key, an SSH password, a webhook URL with a token and `WEB_TOKEN`, put the value in a file and
@@ -176,21 +177,12 @@ under Compose's `secrets:`.
 | `SSH_KEY` | `/run/secrets/ssh_key` | Path of the private key inside the container; a bare name is looked up under `/run/secrets` |
 | `SSH_PASSWORD` | | Password authentication instead of a key. Works, but a key is the recommendation |
 | `SSH_HOST_KEY_POLICY` | `tofu` | `tofu` \| `strict` \| `insecure`: pin the host key on first use and refuse changes, require an already known key, or ignore host keys |
-| `CRON_SCHEDULE` | `30 2 * * 1` | When scheduled runs happen. Empty disables them |
-| `SCHEDULED_RSYNC_TIMEOUT` | `3600` | Seconds of rsync inactivity before a *scheduled* run gives up on a folder. `0` disables. Manual runs never time out |
-| `RSYNC_EXTRA_OPTIONS` | | Extra rsync flags for every folder, e.g. `--bwlimit=20m`; added after `rsync.extra_options` from the file, not instead of them |
-| `TRUENAS_API_KEY` | | Enables the TrueNAS status card and `/api/pool_status` details |
+| `SSH_HOST_KEY` | | A pinned host key line, `ssh-ed25519 AAAA...` as `ssh-keyscan` prints it without the host; with it the policy is `strict` |
+| `TRUENAS_API_KEY` | | The TrueNAS status card and the pool details of `/api/pool_status` are on when this is set |
 | `TRUENAS_HOST` | `REMOTE_HOST` | TrueNAS address when it differs from the SSH host |
 | `TRUENAS_USERNAME` | | The API key's user; on TrueNAS 25.04 and later it selects the current login method |
-| `TRUENAS_POOL_ALIASES` | | Rename pools in the response: `tank:disk-0,vault:disk-1` |
 | `TRUENAS_VERIFY_TLS` | `false` | `true` \| `false`: verify the TrueNAS certificate (home NAS boxes usually use a self-signed one) |
-| `TRUENAS_ENABLED` | `auto` | `auto` \| `true` \| `false`: `auto` means on when an API key is set |
-| `HISTORY_KEEP_DAYS` | `40` | Run records and logs older than this are deleted |
-| `UI_DARK_THEME` | `true` | `true` \| `false`: dark or light theme |
-| `UI_LOCALE` | browser's | Date format in the UI as a BCP 47 tag, e.g. `es-ES` |
-| `UI_CLOCK` | `24h` | `24h` \| `12h`: hour format in the UI |
 | `NOTIFY_URL` | | A webhook that gets a message when a backup fails, when the destination stays unreachable, and when either is fine again; ntfy, Gotify, Apprise API, Home Assistant (wiki: Operations) |
-| `NOTIFY_NAME` | `remotebackups` | This instance's name at the start of each message |
 | `WEB_TOKEN` | | A second lock: when set, the page and every `/api` call want this token (16 characters or more); `/healthz` stays open. Prefer `FILE__WEB_TOKEN` |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `WEB_PUBLIC_URL` | | Sign in with an OpenID Connect provider such as Authentik: all four together. The issuer's address, the client's id and secret (prefer `FILE__OIDC_CLIENT_SECRET`), and the page's own address, such as `https://backups.example.net` (wiki: Networking) |
 | `OIDC_SESSION_HOURS` | `12` | How long a sign-in lasts |
@@ -209,15 +201,13 @@ under Compose's `secrets:`.
 Every key is optional; the file written on first start lists them all with comments.
 
 ```yaml
-remote:
-  host_key_policy: tofu
 schedule:
-  cron: "30 2 * * 1"
-  rsync_timeout: 3600
+  cron: "30 2 * * 1"               # empty or null: no scheduled runs
+  rsync_timeout: 3600              # seconds without data before a scheduled run gives up on a folder; 0: never
 rsync:
   options: ["-a", "-v", "-z", "--partial", "--stats"]
   ownership: "off"            # off | preserve (root destination user) | fake-super; see below
-  extra_options: []
+  extra_options: []                # added for every folder, e.g. ["--bwlimit=20m"]
   excludes: ["*.Trash*", "lost+found", "System Volume Information", ".DS_Store", "Thumbs.db", "desktop.ini", ".venv"]
 folders:
   - source: /data/documents          # path inside the container
@@ -230,19 +220,22 @@ folders:
     mirror: false                    # true: --delete on every run of this folder
     enabled: true
 truenas:
-  pool_aliases: {tank: disk-0}
+  pool_aliases: {tank: disk-0}     # rename pools in the card and in /api/pool_status
   cache_seconds: 30
 notify:
-  name: server-a                   # NOTIFY_NAME; the URL itself comes from NOTIFY_URL
+  name: server-a                   # this instance's name in the messages; the address is NOTIFY_URL
   unreachable_after: 3             # failed login checks in a row before a message
 ui:
   dark_theme: true
   locale: es-ES                    # dates in the UI; default: the browser's locale
-  clock: 24h
+  clock: 24h                       # 24h | 12h
 history:
-  keep_days: 40
+  keep_days: 40                    # run records and logs older than this are deleted
   max_log_bytes: 52428800
 ```
+
+The destination, the TrueNAS connection and the webhook's address are not keys of this file:
+they are the variables above.
 
 Mistakes are reported with their path, for example
 `folders[1].source: source must be an absolute path (got 'data/photos')`. At startup the
@@ -332,7 +325,7 @@ Linux host.
 
 - **Logs.** The application logs to stderr (`docker logs remotebackups`); the compose files
   rotate them through Docker. Run logs are files under `config/runs/`, one per run, deleted
-  after `HISTORY_KEEP_DAYS`.
+  after `history.keep_days`.
 - **State.** Everything is under `/config`: `config.yaml`, `ssh/` (the pinned
   `known_hosts`), `runs/`, and the optional `custom.css` and `custom.js`. Back that folder up
   and the container is disposable.
@@ -358,14 +351,6 @@ Linux host.
   [Troubleshooting](https://github.com/EduOnieva/remotebackups/wiki/Troubleshooting) page
   goes message by message, and [Operations](https://github.com/EduOnieva/remotebackups/wiki/Operations)
   covers restoring from the backup.
-
-## Migrating from version 1
-
-Version 2 is a rewrite of rsync-tailscale-docker; the v1 code is tagged `v1.2.0`. The
-routes JSON becomes `folders:` in `config.yaml`, the key is mounted at `/run/secrets/ssh_key`,
-`REMOTE_API_TOKEN` is `TRUENAS_API_KEY`, the UI port inside the container is 8080 and
-`/api/pool_status` keeps its shape. The full list is in the wiki's
-[Migrating from v1](https://github.com/EduOnieva/remotebackups/wiki/Migrating-from-v1) page.
 
 ## Development
 

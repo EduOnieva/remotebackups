@@ -101,8 +101,8 @@ scheduled run falls into them only when it is due at that very moment.
 
 ## Messages when something needs attention
 
-With `notify.url` set (`NOTIFY_URL`, or `FILE__NOTIFY_URL` when it carries a token), the
-service posts one JSON message to it:
+With `NOTIFY_URL` set in the environment (as `FILE__NOTIFY_URL` when it carries a token),
+the service posts one JSON message to it:
 
 | Event | When |
 |---|---|

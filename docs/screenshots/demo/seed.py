@@ -40,6 +40,7 @@ def write_config() -> None:
             lines += ['    extra_options: ["--bwlimit=4000"]']
         if name == "paperless":
             lines += ["    allow_delete: false"]
+    lines += ["", "truenas:", "  pool_aliases: {tank: disk-0, vault: disk-1}"]
     lines += ["", "ui:", "  locale: en-GB", ""]
     (config / "config.yaml").write_text("\n".join(lines))
 

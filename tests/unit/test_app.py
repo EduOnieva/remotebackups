@@ -26,11 +26,12 @@ pytestmark = pytest.mark.usefixtures("fake_bin", "ssh_key")
 
 
 @pytest.fixture
-def configured(paths: ConfigPaths, tmp_path: Path) -> Path:
+def configured(paths: ConfigPaths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     source = tmp_path / "data" / "docs"
     source.mkdir(parents=True)
+    monkeypatch.setenv("REMOTE_HOST", "10.0.0.9")
+    monkeypatch.setenv("REMOTE_USER", "backup")
     paths.config_file.write_text(
-        "remote: {host: 10.0.0.9, user: backup}\n"
         "schedule: {cron: null}\n"
         f"folders:\n  - source: {source}\n    destination: /mnt/backup/docs\n"
     )
@@ -191,11 +192,17 @@ async def test_a_run_of_a_live_run_once_is_not_closed_at_startup(
 
 
 async def test_a_failed_run_of_the_service_reaches_the_webhook(
-    configured: Path, paths: ConfigPaths, fake_bin: FakeBinaries, receiver: str
+    configured: Path,
+    paths: ConfigPaths,
+    fake_bin: FakeBinaries,
+    receiver: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fake_bin.configure(rsync_mode="exit:23")
+    # The address from the environment, the instance's name from the file
+    monkeypatch.setenv("NOTIFY_URL", f"{receiver}/hook")
     config = paths.config_file.read_text()
-    paths.config_file.write_text(config + f"notify:\n  url: {receiver}/hook\n  name: server-a\n")
+    paths.config_file.write_text(config + "notify:\n  name: server-a\n")
     app = Application(EnvSettings(), paths)
     task = asyncio.create_task(app.run())
     await wait_for(lambda: app.engine is not None)

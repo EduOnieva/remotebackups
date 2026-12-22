@@ -13,7 +13,8 @@ from tests.fakes.webhook import serve_receiver
 
 FAKE_BIN = Path(__file__).parent / "fakes" / "bin"
 
-# Every variable EnvSettings reads; cleared so a developer's shell cannot leak into a test
+# Every variable EnvSettings reads, and the ones of 2.x that it now refuses; cleared so a
+# developer's shell cannot leak into a test
 ENV_VARS = (
     "CONFIG_DIR",
     "RUNTIME_DIR",
@@ -37,6 +38,7 @@ ENV_VARS = (
     "SSH_KEY",
     "SSH_PASSWORD",
     "SSH_HOST_KEY_POLICY",
+    "SSH_HOST_KEY",
     "CRON_SCHEDULE",
     "SCHEDULED_RSYNC_TIMEOUT",
     "RSYNC_EXTRA_OPTIONS",

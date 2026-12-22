@@ -18,8 +18,9 @@ def configured(paths: ConfigPaths, tmp_path: Path, monkeypatch: pytest.MonkeyPat
     source = tmp_path / "data" / "docs"
     source.mkdir(parents=True)
     (source / "notes.txt").write_text("notes\n")
+    monkeypatch.setenv("REMOTE_HOST", "10.0.0.9")
+    monkeypatch.setenv("REMOTE_USER", "backup")
     paths.config_file.write_text(
-        f"remote: {{host: 10.0.0.9, user: backup}}\n"
         f"folders:\n  - source: {source}\n    destination: /mnt/backup/docs\n"
     )
     return source

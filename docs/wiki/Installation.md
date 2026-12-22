@@ -81,10 +81,10 @@ services:
       - REMOTE_HOST=192.168.1.20
       - REMOTE_USER=backup
       - TZ=Etc/UTC
-      # - CRON_SCHEDULE=30 2 * * 1        # default: weekly, Monday 02:30
-      # - SCHEDULED_RSYNC_TIMEOUT=3600    # rsync inactivity timeout for scheduled runs only
-      # - TRUENAS_API_KEY=                # enables the TrueNAS card when the destination is a TrueNAS
-      # - TRUENAS_POOL_ALIASES=tank:disk-0
+      # The schedule, the rsync options and the folders are not variables: they are in
+      # ./config/config.yaml. Here goes whom the container talks to, and with which keys
+      # - REMOTE_PORT=22
+      # - FILE__TRUENAS_API_KEY=/run/secrets/truenas_key   # the TrueNAS card is on when a key is set
       # - SSH_PASSWORD=                   # password auth instead of a key (not recommended)
     logging:
       driver: json-file
