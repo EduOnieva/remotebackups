@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The integration stack runs the container as the example compose files do: read-only, the runtime folder in memory, and `DAC_READ_SEARCH` as its one capability. A change that writes outside `/config`, or needs another capability, now fails in the tests instead of on a server.
+
 ## 2.11 - 2026-12-22
 
 ### Added

@@ -76,7 +76,9 @@ stack is the only place a real ssh happens.
 - **Integration** (`tests/integration`, `make test-integration`): the image under test
   against a real `sshd` with a key user and a password user, started by Compose; then
   `compose/stop-test.sh` starts a slow run and stops the container, asserting exit 0 within
-  the grace period and a *cancelled* record.
+  the grace period and a *cancelled* record. The stack runs the container as the example
+  compose files do, read-only and with `DAC_READ_SEARCH` as its one capability, so a change
+  that writes elsewhere or needs another capability fails here.
 
 `make check` is what the CI quality job runs; `make test-page` has a job of its own. `pytest -k name` and `uv run pytest tests/web`
 work as usual; `filterwarnings = error`, so a deprecation fails the test that triggers it.

@@ -31,6 +31,15 @@ services:
     depends_on:
       sshd:
         condition: service_healthy
+    # As the example compose files run it, so the tests meet what a real container meets:
+    # nothing writable but /config and the runtime folder, and one capability
+    read_only: true
+    tmpfs:
+      - /run/remotebackups
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [DAC_READ_SEARCH]
     environment:
       - REMOTE_HOST=sshd
       - REMOTE_USER=backup
@@ -48,6 +57,13 @@ services:
     depends_on:
       sshd:
         condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /run/remotebackups
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [DAC_READ_SEARCH]
     environment:
       - REMOTE_HOST=sshd
       - REMOTE_USER=pwuser
