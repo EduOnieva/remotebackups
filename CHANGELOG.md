@@ -11,6 +11,8 @@
 - The image has new packages for the sign-in: Authlib with joserfc and cryptography, httpx2 as its HTTP client, and itsdangerous for the signed cookie.
 
 ### Changed
+- The image is built on Alpine 3.25 instead of 3.24, which brings OpenSSH 10.6. A Trivy scan of the same build listed 15 findings in busybox on 3.24 and none on 3.25. The test stack's images moved with it.
+- Dependabot's updates of December: fastapi 0.165.1, pydantic-settings 2.16.4, pyyaml 6.0.4 and uvicorn 0.55.0 in the image, uv 0.13.12 in the build, and newer test tools and workflow actions.
 - An API call without a login answers 401 with "login required: sign in on the page, or send a token as a Bearer token".
 - The compose files no longer give the container `DAC_OVERRIDE`; `DAC_READ_SEARCH`, which reads your folders whatever their owner, is the one capability left. Only writing a `/config` folder of another user needed the other. **Before you take this change into your compose file, look at who owns the config folder on the host and `runs/` and `ssh/` inside it (`ls -ld config config/runs config/ssh`), and make them root's: `sudo chown root: config && sudo chown -R root: config/runs config/ssh`.** A folder made with a plain `mkdir`, or one that was once chowned with `-R`, is not root's, and the container then does not start. `config.yaml` may stay yours. An image update alone changes nothing: the capability goes when you remove it from your own compose file. The quick start now makes the folder with `sudo mkdir -p config`.
 - When the container cannot write `/config`, `/config/runs` or `/config/ssh` because they belong to another user, the start message in the log names the folder, says it must belong to root and gives the `chown` line that fixes it.

@@ -8,8 +8,6 @@ the changelog.
 
 ## Ideas
 
-### V2: needed
-
 ### V3: improvements
 
 - **Runs table.** First tell me how long runs are kept today, and where. Then: the runs table in pages, and a setting for how many runs are kept.
