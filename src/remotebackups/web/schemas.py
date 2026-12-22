@@ -102,6 +102,8 @@ class FolderInfo(BaseModel):
     # Paused from the UI until the container restarts; independent of `enabled`
     paused: bool
     allow_delete: bool
+    # Every run of this folder passes --delete, the scheduled ones too
+    mirror: bool
     source_exists: bool
     # The folder's own ownership mode, else rsync.ownership: off, preserve or fake-super
     ownership: str

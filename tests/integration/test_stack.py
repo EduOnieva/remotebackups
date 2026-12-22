@@ -51,10 +51,13 @@ class Folder:
     destination: str
     extra_options: list[str] = field(default_factory=list)
     ownership: str | None = None
+    mirror: bool = False
 
     def as_yaml(self) -> str:
         text = f"  - name: {self.name}\n    source: {self.source}\n"
         text += f"    destination: {self.destination}\n"
+        if self.mirror:
+            text += "    mirror: true\n"
         if self.ownership:
             text += f"    ownership: {self.ownership}\n"
         if self.extra_options:
@@ -159,6 +162,41 @@ def test_delete_run_leaves_the_backup_of_an_empty_source_alone(app: httpx.Client
     folder = record["folders"][0]  # type: ignore[index]
     assert str(folder["message"]).startswith("source directory is empty"), folder
     assert (DEST / "key" / "docs" / "hello.txt").read_text() == "hello\n"
+
+
+def test_a_mirror_folder_deletes_on_a_run_without_the_toggle(app: httpx.Client) -> None:
+    mirrored = SOURCE / "mirrored"
+    mirrored.mkdir(exist_ok=True)
+    (mirrored / "stays.txt").write_text("stays\n")
+    (mirrored / "goes.txt").write_text("goes\n")
+    arrived = DEST / "key" / "mirrored"
+    write_config(Folder("mirrored", "/data/mirrored", "/mnt/backup/key/mirrored", mirror=True))
+    assert run_and_wait(app)["outcome"] == "completed"
+    assert (arrived / "goes.txt").exists()
+
+    (mirrored / "goes.txt").unlink()
+    dry = run_and_wait(app, {"dry_run": True})
+    assert dry["outcome"] == "completed", dry
+    assert "deleting goes.txt" in app.get(f"/api/runs/{dry['id']}/log").text
+    assert (arrived / "goes.txt").exists(), "a dry run deletes nothing"
+
+    record = run_and_wait(app)
+    assert record["outcome"] == "completed", record
+    assert record["delete"] is False, "nobody asked this run to delete"
+    assert not (arrived / "goes.txt").exists()
+    assert (arrived / "stays.txt").read_text() == "stays\n"
+
+
+def test_a_mirror_folder_leaves_the_backup_of_an_empty_source_alone(app: httpx.Client) -> None:
+    (SOURCE / "emptied").mkdir(exist_ok=True)
+    write_config(Folder("mirrored", "/data/emptied", "/mnt/backup/key/mirrored", mirror=True))
+
+    record = run_and_wait(app)
+
+    assert record["outcome"] == "failed", record
+    folder = record["folders"][0]  # type: ignore[index]
+    assert str(folder["message"]).startswith("source directory is empty"), folder
+    assert (DEST / "key" / "mirrored" / "stays.txt").read_text() == "stays\n"
 
 
 def test_fake_super_keeps_owners_for_a_destination_user_that_is_not_root(

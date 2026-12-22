@@ -25,7 +25,8 @@ through Tailscale, or a machine on your LAN.
   Assistant) gets a message when a run fails or the destination stays unreachable, and again
   when things are fine.
 - **Safe defaults.** Key authentication, host keys pinned on first use, rsync and ssh never
-  see the application's secrets, and `--delete` is never part of a scheduled run. The compose
+  see the application's secrets, and `--delete` is never part of a scheduled run unless a
+  folder asks for it with `mirror: true`. The compose
   files run the container read-only with every capability dropped but the two root needs to
   read your folders and write `/config`.
 - **TrueNAS SCALE aware.** Optional card with each pool's usage, health and last scrub plus the
@@ -213,6 +214,7 @@ folders:
     extra_options: []
     ownership: null                  # null follows rsync.ownership
     allow_delete: true               # false: the --delete toggle skips this folder
+    mirror: false                    # true: --delete on every run of this folder
     enabled: true
 truenas:
   pool_aliases: {tank: disk-0}
@@ -245,7 +247,8 @@ rsync -a -v -z --partial --stats --no-owner --no-group [--delete] [--dry-run] [-
 ```
 
 - `--delete` is added only to a manual run with the `--delete` toggle on, and only for
-  folders with `allow_delete: true`. Scheduled runs never delete.
+  folders with `allow_delete: true`. Scheduled runs never delete, with one exception: a
+  folder with `mirror: true` gets `--delete` on every run, the scheduled ones too.
 - `--timeout` is added only to scheduled runs, so a NAS that fell asleep cannot hold a
   scheduled run forever, while a manual run you are watching is left alone.
 - `--dry-run` is added by the `--dry-run` toggle (or `dry_run` in the API body); with

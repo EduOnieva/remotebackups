@@ -120,7 +120,8 @@ command="rrsync -wo /srv/backup/machine-a",restrict ssh-ed25519 AAAA... machine-
   the backup out. A restore then needs another key or login; see [[Operations]].
 - **`-no-del`:** add it when the destination must never lose a file. A run with the
   `--delete` toggle then fails with "option --delete has been disabled on this server"
-  instead of deleting; without it, `-wo` still lets `--delete` remove files.
+  instead of deleting; without it, `-wo` still lets `--delete` remove files. Do not combine
+  it with a folder that has `mirror: true`: every run of that folder would fail the same way.
 - **What `destination:` means:** a leading slash is the limited folder's top, so
   `destination: /config` lands in `/srv/backup/machine-a/config`. Paths with `..` are
   refused.

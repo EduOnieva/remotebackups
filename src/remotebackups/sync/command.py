@@ -15,6 +15,15 @@ OWNERSHIP_FLAGS = {
 }
 
 
+def deletes(folder: FolderConfig, options: RunOptions) -> bool:
+    """Whether this folder's rsync gets --delete in this run.
+
+    The command and the empty-source guard both ask here, so the guard covers every run
+    that can delete.
+    """
+    return folder.mirror or (options.delete and folder.allow_delete)
+
+
 @dataclass(frozen=True)
 class RsyncCommand:
     argv: list[str]
@@ -49,7 +58,7 @@ class RsyncCommandBuilder:
         argv.append("rsync")
         argv += self._rsync.options
         argv += OWNERSHIP_FLAGS[folder.ownership or self._rsync.ownership]
-        if options.delete and folder.allow_delete:
+        if deletes(folder, options):
             argv.append("--delete")
         if options.dry_run:
             argv.append("--dry-run")

@@ -220,6 +220,8 @@ class FolderConfig(StrictModel):
     # None follows rsync.ownership; a value tries another mode on one folder first
     ownership: Ownership | None = None
     allow_delete: bool = True
+    # --delete on every run of this folder, the scheduled ones too
+    mirror: bool = False
     enabled: bool = True
 
     @field_validator("source")
@@ -250,6 +252,12 @@ class FolderConfig(StrictModel):
             raise ValueError("name is required when source is '/'")
         if "/" in self.name or self.name.strip() != self.name:
             raise ValueError("name must not contain '/' or surrounding whitespace")
+        return self
+
+    @model_validator(mode="after")
+    def mirror_needs_delete(self) -> Self:
+        if self.mirror and not self.allow_delete:
+            raise ValueError("mirror: true and allow_delete: false contradict each other")
         return self
 
 

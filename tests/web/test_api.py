@@ -146,6 +146,7 @@ async def test_pause_needs_a_known_folder_that_the_file_enables(
         "enabled": False,
         "paused": False,
         "allow_delete": True,
+        "mirror": False,
         "source_exists": False,
         "ownership": "off",
     }
@@ -506,3 +507,12 @@ async def test_the_status_says_whether_messages_are_set_up(
         update={"notify": NotifyConfig(url=SecretStr("https://ntfy.example/backups"))}
     )
     assert (await client.get("/api/status")).json()["notify"] is True
+
+
+async def test_each_folder_says_whether_it_mirrors(client: AsyncClient, harness: Harness) -> None:
+    docs, photos = harness.config.folders
+    harness.config = harness.config.model_copy(
+        update={"folders": [docs.model_copy(update={"mirror": True}), photos]}
+    )
+    folders = (await client.get("/api/folders")).json()
+    assert [(f["name"], f["mirror"]) for f in folders] == [("docs", True), ("photos", False)]

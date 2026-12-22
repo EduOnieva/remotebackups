@@ -379,7 +379,10 @@ function renderFolders() {
     if (f.enabled) {
       const busy = isRunning ? "Wait for the run to finish" : "";
       if (!f.paused) {
-        const run = rowButton("Run", busy || "Back up this folder now, nothing else", isRunning);
+        const what = f.mirror
+          ? "Mirror this folder now: copy, and delete from the backup what is gone from the source"
+          : "Back up this folder now, nothing else";
+        const run = rowButton("Run", busy || what, isRunning);
         run.onclick = () => startRun([f.name]);
         actions.appendChild(run);
       }
@@ -401,6 +404,11 @@ function renderFolders() {
     if (f.paused) chips.appendChild(badge("paused", "warn-text"));
     if (!f.source_exists) chips.appendChild(badge("source missing", "bad"));
     if (!f.allow_delete) chips.appendChild(badge("no delete", "muted"));
+    if (f.mirror) {
+      const mirror = badge("mirror", "warn-text");
+      mirror.title = "Every run deletes from the backup what is gone from the source, the scheduled runs too";
+      chips.appendChild(mirror);
+    }
     // Off is the default and says nothing; the other modes are worth seeing per folder
     if (f.ownership !== "off") chips.appendChild(badge(`owners: ${f.ownership}`, "muted"));
     body.appendChild(tr);

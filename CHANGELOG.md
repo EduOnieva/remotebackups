@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `mirror: true` on a folder entry: that folder's rsync gets `--delete` on every run, the scheduled ones too, so its backup follows the source each night. Every other folder stays as it was: a scheduled run deletes nothing there. The guard against an empty source holds for a mirror folder on every run, a dry run lists what would be deleted and deletes nothing, and `mirror: true` with `allow_delete: false` is refused when the configuration is read. The Folders card marks the folder with a *mirror* chip, `GET /api/folders` has a `mirror` field, and the folder's line in the run log ends with `(mirror)`. `--delete` stays refused in `extra_options`.
+
 ## 2.10 - 2026-12-07
 
 ### Added

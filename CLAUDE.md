@@ -64,7 +64,7 @@ docs/wiki/      the guides (pushed to the GitHub wiki by hand)
  
 1. **Everything with a side effect is behind a small interface:** time, processes, the network. Unit tests use the fakes and never start a real `ssh` or `rsync`. The integration stack is the only place where a real one runs.
 2. **Only one run at a time.** A second start is refused.
-3. **Scheduled runs never delete.** `--delete` is a toggle of a run started by hand, and only for folders with `allow_delete: true`.
+3. **Scheduled runs never delete, except in a folder with `mirror: true`.** There every run passes `--delete`. Anywhere else `--delete` is a toggle of a run started by hand, and only for folders with `allow_delete: true`.
 4. **The web page has no accounts.** It is meant for a tailnet, a LAN or a proxy with its own login; `WEB_TOKEN` (web/auth.py) is an optional second lock, not a reason to put it on the open internet. Do not add anything that assumes it is on the open internet, and do not weaken the same-origin guard of the calls that change something, nor the token check.
 5. **Secrets** come from the environment or from `FILE__<VAR>`. Never in `config.yaml`, never on a command line, never in a log line. The private key is copied into the runtime folder and never into `/config`.
 6. **The destination is never trusted to be up.** The probe is never fatal, and a destination that is down is not a health failure.

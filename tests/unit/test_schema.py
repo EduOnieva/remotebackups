@@ -58,6 +58,20 @@ class TestFolder:
         with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
             FolderConfig(**folder(sources="/typo"))
 
+    def test_mirror_is_off_unless_asked(self) -> None:
+        assert FolderConfig(**folder()).mirror is False
+        assert FolderConfig(**folder(mirror=True)).mirror is True
+
+    def test_mirror_with_allow_delete_false_is_rejected(self) -> None:
+        with pytest.raises(
+            ValidationError, match="mirror: true and allow_delete: false contradict each other"
+        ):
+            FolderConfig(**folder(mirror=True, allow_delete=False))
+
+    def test_a_mirror_folder_still_may_not_carry_delete_in_its_options(self) -> None:
+        with pytest.raises(ValidationError, match="'--delete' is decided per run"):
+            FolderConfig(**folder(mirror=True, extra_options=["--delete"]))
+
 
 class TestRsync:
     def test_defaults(self) -> None:

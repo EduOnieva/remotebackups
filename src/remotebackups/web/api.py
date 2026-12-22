@@ -192,6 +192,7 @@ def _folder_info(folder: FolderConfig, paused: frozenset[str], ownership: Owners
         enabled=folder.enabled,
         paused=folder.name in paused,
         allow_delete=folder.allow_delete,
+        mirror=folder.mirror,
         source_exists=_exists(folder.source),
         ownership=(folder.ownership or ownership).value,
     )

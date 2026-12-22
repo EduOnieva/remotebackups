@@ -21,7 +21,7 @@ curl -X POST -H 'Content-Type: application/json' http://remotebackups:8080/api/r
 |---|---|
 | `GET /healthz` | `{"status": "ok", "version", "reasons": [], "next_run_at"}`; 503 with `"degraded"` when the scheduler loop is not running |
 | `GET /api/status` | State, current and last run, next scheduled run, remote reachability, UI settings |
-| `GET /api/folders` | The configured folders: enabled, paused, `allow_delete`, whether the source exists |
+| `GET /api/folders` | The configured folders: enabled, paused, `allow_delete`, `mirror`, whether the source exists |
 | `PUT /api/folders/{name}` | Body `{"paused": true}` or `false`; answers the folder as `GET /api/folders` lists it. 409 while a run is active, 400 for a folder disabled in the file, 404 for an unknown one |
 | `PUT /api/schedule` | Body `{"paused": true}` or `false`: skip scheduled runs until the container restarts. Answers `{"cron": "30 2 * * 1", "paused": true, "next_run_at": "..."}`. 400 when there is no schedule |
 | `POST /api/runs` | Start a run; body `{"delete": false, "dry_run": false, "folders": ["documents"]}`, all optional. 202 with the run id, 409 while a run is active, 400 for an unknown folder or an invalid configuration |

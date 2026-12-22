@@ -38,6 +38,7 @@ folders: []
 #    excludes: ["*.tmp"]       # added to rsync.excludes for this folder
 #    extra_options: []
 #    allow_delete: true        # false: the --delete toggle skips this folder
+#    mirror: false             # true: --delete on every run of this folder, the scheduled ones too
 #    enabled: true             # false keeps it listed but skipped; the UI can also pause a folder until restart
 
 # Optional TrueNAS SCALE status (pools, alerts) for the UI card and /api/pool_status. A pool's

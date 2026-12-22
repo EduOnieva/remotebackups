@@ -66,6 +66,32 @@ def test_delete_is_added_only_when_asked_and_allowed() -> None:
     assert "--delete" not in build(RunOptions(delete=True), excludes=[], folder=guarded)
 
 
+MIRROR = FolderConfig(source="/data/snaps", destination="/mnt/snaps", mirror=True)
+
+
+def test_a_mirror_folder_gets_delete_without_the_toggle() -> None:
+    argv = build(RunOptions(), excludes=["*.tmp"], folder=MIRROR)
+    assert argv == [
+        "rsync",
+        "-a", "-v", "-z", "--partial", "--stats",
+        "--no-owner", "--no-group",
+        "--delete",
+        "--exclude=*.tmp",
+        "-e", "ssh -F /run/remotebackups/ssh/config",
+        "/data/snaps/",
+        "backup@10.0.0.9:/mnt/snaps/",
+    ]  # fmt: skip
+    assert "--delete" not in build(RunOptions(), excludes=[]), "the folder beside it is untouched"
+
+
+def test_a_mirror_folder_in_a_scheduled_run_and_in_a_dry_run() -> None:
+    scheduled = build(RunOptions(rsync_timeout=3600), excludes=[], folder=MIRROR)
+    assert scheduled[8:10] == ["--delete", "--timeout=3600"]
+    dry = build(RunOptions(dry_run=True), excludes=[], folder=MIRROR)
+    assert dry[8:10] == ["--delete", "--dry-run"]
+    assert build(RunOptions(delete=True), excludes=[], folder=MIRROR).count("--delete") == 1
+
+
 def test_dry_run_is_added_only_when_asked() -> None:
     assert "--dry-run" not in build(excludes=[])
     argv = build(RunOptions(dry_run=True, delete=True), excludes=[])

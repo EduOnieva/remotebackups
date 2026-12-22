@@ -153,6 +153,22 @@ def test_a_folder_that_keeps_owners_says_so(page: Page, server: str, harness: Ha
     expect(rows.filter(has_text="photos")).not_to_contain_text("owners:")
 
 
+def test_a_folder_that_mirrors_says_so(page: Page, server: str, harness: Harness) -> None:
+    docs, photos = harness.config.folders
+    harness.config = harness.config.model_copy(
+        update={"folders": [docs.model_copy(update={"mirror": True}), photos]}
+    )
+    page.goto(server)
+    page.locator("#folders-card summary").click()
+
+    rows = page.locator("#folders tbody tr")
+    expect(rows.filter(has_text="docs").locator(".badge", has_text="mirror")).to_be_visible()
+    expect(rows.filter(has_text="photos").locator(".badge", has_text="mirror")).to_have_count(0)
+    expect(rows.filter(has_text="docs").get_by_role("button", name="Run")).to_have_attribute(
+        "title", re.compile("delete from the backup")
+    )
+
+
 def test_the_schedule_can_be_paused_and_resumed(page: Page, server: str) -> None:
     page.goto(server)
     button = page.locator("#schedule-pause")

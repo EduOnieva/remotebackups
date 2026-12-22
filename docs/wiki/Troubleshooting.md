@@ -38,7 +38,10 @@ or use `auto`, which turns TrueNAS on only when a key is set.
 so `rsync.options`, `rsync.extra_options`, `RSYNC_EXTRA_OPTIONS` and a folder's
 `extra_options` refuse them, as do their other spellings `--del` and `-n` (also inside a
 bundle such as `-avn`). Remove the flag; use the toggles, `run-once --delete` or
-`schedule.rsync_timeout` instead.
+`schedule.rsync_timeout` instead, and a folder's `mirror: true` for `--delete` on every run.
+
+**`folders[0]: mirror: true and allow_delete: false contradict each other`**
+One says every run of the folder deletes, the other that none may. Remove one of the two.
 
 **`folders[0].extra_options: 'X' is not an option and rsync would copy it as a path`**
 An entry in an options list does not start with `-`. rsync would take it as one more source
@@ -126,7 +129,8 @@ The folder's `source:` does not exist in the container: the bind mount is missin
 host path is wrong. The Folders card shows a *source missing* chip for it.
 
 **`source directory is empty inside the container; --delete would empty the backup, so rsync was not started`**
-A run with `--delete` found the folder's source empty. Usually the bind mount's host path is
+A run with `--delete`, or any run of a folder with `mirror: true`, found the folder's source
+empty. Usually the bind mount's host path is
 wrong or the disk behind it is not mounted, so Docker created an empty directory; fix the
 mount. If the folder really is empty and its backup should be emptied too, delete the
 files on the destination by hand.

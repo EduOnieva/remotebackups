@@ -372,3 +372,83 @@ async def test_a_crashing_hook_does_not_break_the_run(
 
     assert record is not None and record.outcome is RunOutcome.COMPLETED
     assert "the finished-run hook crashed" in caplog.text
+
+
+def mirror_docs(config: Config) -> Config:
+    """The same configuration with `docs` as a mirror folder; `photos` stays as it is."""
+    docs, photos = config.folders
+    return config.model_copy(update={"folders": [docs.model_copy(update={"mirror": True}), photos]})
+
+
+async def test_a_scheduled_run_deletes_in_the_mirror_folder_only(
+    paths: ConfigPaths,
+    history: RunHistory,
+    clock: FakeClock,
+    make_config: Callable[..., Config],
+    fake_bin: FakeBinaries,
+    tmp_path: Path,
+) -> None:
+    config = mirror_docs(make_config())
+    engine = SyncEngine(lambda: config, paths, history, clock)
+    args_file = tmp_path / "rsync-args"
+    fake_bin.configure(rsync_args_file=str(args_file))
+    fill_sources(tmp_path)
+
+    await engine.start(RunTrigger.SCHEDULED, RunOptions(rsync_timeout=3600))
+    record = await engine.wait()
+
+    assert record is not None and record.outcome is RunOutcome.COMPLETED
+    assert record.delete is False, "the record says what the run was asked, not what a folder does"
+    docs, photos = (json.loads(line) for line in args_file.read_text().splitlines())
+    assert "--delete" in docs
+    assert "--delete" not in photos
+    log = history.log_path(record.id).read_text()
+    assert "/mnt/backup/docs (mirror)" in log
+    assert "/mnt/backup/photos (mirror)" not in log
+
+
+async def test_an_empty_mirror_source_fails_that_folder_on_a_scheduled_run(
+    paths: ConfigPaths,
+    history: RunHistory,
+    clock: FakeClock,
+    make_config: Callable[..., Config],
+    fake_bin: FakeBinaries,
+    tmp_path: Path,
+) -> None:
+    config = mirror_docs(make_config())
+    engine = SyncEngine(lambda: config, paths, history, clock)
+    args_file = tmp_path / "rsync-args"
+    fake_bin.configure(rsync_args_file=str(args_file))
+    (tmp_path / "data" / "photos" / "img.jpg").write_text("jpeg\n")  # docs stays empty
+
+    await engine.start(RunTrigger.SCHEDULED, RunOptions(rsync_timeout=3600))
+    record = await engine.wait()
+
+    assert record is not None and record.outcome is RunOutcome.COMPLETED_WITH_ERRORS
+    docs, photos = record.folders
+    assert docs.status is FolderStatus.FAILED
+    assert docs.message is not None and docs.message.startswith("source directory is empty")
+    assert photos.status is FolderStatus.OK
+    calls = [json.loads(line) for line in args_file.read_text().splitlines()]
+    assert [c[-1] for c in calls] == ["backup@10.0.0.9:/mnt/backup/photos/"]
+
+
+async def test_a_dry_run_of_an_empty_mirror_source_still_starts_rsync(
+    paths: ConfigPaths,
+    history: RunHistory,
+    clock: FakeClock,
+    make_config: Callable[..., Config],
+    fake_bin: FakeBinaries,
+    tmp_path: Path,
+) -> None:
+    config = mirror_docs(make_config())
+    engine = SyncEngine(lambda: config, paths, history, clock)
+    args_file = tmp_path / "rsync-args"
+    fake_bin.configure(rsync_args_file=str(args_file))
+
+    await engine.start(RunTrigger.MANUAL, RunOptions(dry_run=True, folders=["docs"]))
+    record = await engine.wait()
+
+    assert record is not None and record.outcome is RunOutcome.COMPLETED
+    argv = json.loads(args_file.read_text().splitlines()[0])
+    assert "--delete" in argv and "--dry-run" in argv

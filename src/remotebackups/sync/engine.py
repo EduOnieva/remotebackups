@@ -10,7 +10,7 @@ from typing import IO
 from remotebackups.clock import Clock
 from remotebackups.config.schema import Config, FolderConfig
 from remotebackups.paths import ConfigPaths
-from remotebackups.sync.command import RsyncCommand, RsyncCommandBuilder
+from remotebackups.sync.command import RsyncCommand, RsyncCommandBuilder, deletes
 from remotebackups.sync.executor import ProcessRunner
 from remotebackups.sync.exit_codes import PARTIAL_TRANSFER_CODES, describe_exit
 from remotebackups.sync.history import RunHistory
@@ -210,7 +210,11 @@ class SyncEngine:
         result.started_at = self._clock.now()
         result.status = FolderStatus.RUNNING
         self._history.save(record)
-        log.event("INFO", f"Folder {folder.name}: {folder.source} -> {folder.destination}")
+        log.event(
+            "INFO",
+            f"Folder {folder.name}: {folder.source} -> {folder.destination}"
+            + (" (mirror)" if folder.mirror else ""),
+        )
         if not _source_exists(folder):
             result.status = FolderStatus.FAILED
             result.message = "source directory not found inside the container"
@@ -219,7 +223,7 @@ class SyncEngine:
             return
         # A bind mount whose host path vanished shows up as an empty directory, and --delete
         # would then make the backup match it: empty
-        if options.delete and folder.allow_delete and not options.dry_run and _is_empty(folder):
+        if deletes(folder, options) and not options.dry_run and _is_empty(folder):
             result.status = FolderStatus.FAILED
             result.message = (
                 "source directory is empty inside the container; --delete would empty the "

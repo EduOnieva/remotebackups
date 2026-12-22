@@ -15,7 +15,8 @@ log as it arrives, and its `--stats` block is parsed into the files and bytes th
 A folder whose source directory is missing inside the container fails without starting
 rsync. A bind mount whose host path is gone can also show up as an empty directory: a run
 without `--delete` then copies nothing, and a run with `--delete` fails that folder without
-starting rsync, since it would empty the folder's backup. A dry run still lists what it would
+starting rsync, since it would empty the folder's backup. A folder with `mirror: true` has
+`--delete` on every run, so there this holds on every run. A dry run still lists what it would
 delete.
 
 Only one run at a time. Starting a second one answers 409, and a scheduled run that finds
@@ -31,14 +32,16 @@ killed mid-run; marked at the next start).
 | | Scheduled | Manual |
 |---|---|---|
 | Started by | `schedule.cron` | the Run buttons, `POST /api/runs`, `run-once` |
-| `--delete` | never | with the `--delete` toggle, for folders with `allow_delete: true` |
+| `--delete` | only for folders with `mirror: true` | for folders with `mirror: true`; for the others with the `--delete` toggle, where `allow_delete: true` |
 | `--dry-run` | never | with the `--dry-run` toggle |
 | `--timeout` | `schedule.rsync_timeout` | never |
 | Folders | every enabled, unpaused folder | the same, or the one named |
 
 The toggles beside Run apply to the next run and are consumed by it: while the run is active
 they show its flags and are locked, afterwards they are off. `--delete` with `--dry-run`
-previews a deletion: rsync lists what it would delete and touches nothing.
+previews a deletion: rsync lists what it would delete and touches nothing. The page asks
+before a run with the `--delete` toggle; it does not ask for a folder with `mirror: true`,
+whose every run deletes because `config.yaml` says so.
 
 ## Pausing
 

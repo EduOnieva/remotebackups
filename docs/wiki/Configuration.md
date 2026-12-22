@@ -93,6 +93,7 @@ folders:
     extra_options: []                # added after rsync.extra_options for this folder
     ownership: null                  # null follows rsync.ownership; or off, preserve, fake-super
     allow_delete: true               # false: the --delete toggle never deletes here
+    mirror: false                    # true: --delete on every run of this folder, scheduled too
     enabled: true                    # false keeps it listed but skipped
 
 truenas:
@@ -196,6 +197,27 @@ Useful per-folder options:
     excludes: ["*.xmp", "@eaDir"]
 ```
 
+`mirror: true` makes one folder's backup follow its source: that folder's rsync gets
+`--delete` on every run, the scheduled ones, the Run buttons and `run-once` alike, with or
+without the `--delete` toggle. Every other folder stays as it is. The Folders card marks the
+folder with a *mirror* chip.
+
+```yaml
+  - name: machine-b
+    source: /data/snapshots/machine-b
+    destination: /mnt/tank/backup/machine-b
+    mirror: true
+```
+
+- A source that is empty inside the container fails the folder before rsync starts, on
+  every run, so a lost bind mount never empties the backup.
+- A dry run lists what would be deleted and deletes nothing.
+- A file that matches `rsync.excludes` or the folder's `excludes` is neither copied nor
+  deleted at the destination: the mirror is exact for everything that is not excluded.
+- `mirror: true` together with `allow_delete: false` is refused as a mistake in the file.
+- The destination must allow deleting: a key limited with `rrsync -no-del` fails every run
+  of the folder. See [[Destinations]].
+
 ### A source that holds snapshots
 
 A folder written by a snapshot tool such as rsnapshot holds one directory per day, `daily.0`
@@ -221,10 +243,10 @@ day. There are two ways to back it up:
     extra_options: ["-H"]
 ```
 
-Either way, scheduled runs never delete. A day the snapshot tool has dropped, or a file gone
-from the newest snapshot, stays at the destination until a run with the `--delete` toggle.
-With every day, that is one more old day at the destination each night once the snapshot
-tool has reached its limit.
+Either way, scheduled runs do not delete unless the entry says `mirror: true`. Without it, a
+day the snapshot tool has dropped, or a file gone from the newest snapshot, stays at the
+destination until a run with the `--delete` toggle. With every day, that is one more old day
+at the destination each night once the snapshot tool has reached its limit.
 
 ### truenas
 
