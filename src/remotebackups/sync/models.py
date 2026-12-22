@@ -33,6 +33,8 @@ class FolderStatus(StrEnum):
     PENDING = "pending"
     RUNNING = "running"
     OK = "ok"
+    # Files vanished while they were copied, also in the second try; the rest was copied
+    WARNING = "warning"
     FAILED = "failed"
     # Interrupted by a Stop; not an error, rsync resumes it on the next run
     CANCELLED = "cancelled"
@@ -109,6 +111,11 @@ class RunRecord(BaseModel):
     @property
     def folders_ok(self) -> int:
         return sum(1 for f in self.folders if f.status is FolderStatus.OK)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def folders_warned(self) -> int:
+        return sum(1 for f in self.folders if f.status is FolderStatus.WARNING)
 
     @computed_field  # type: ignore[prop-decorator]
     @property

@@ -28,6 +28,8 @@ RSYNC_EXIT_MEANINGS: dict[int, str] = {
 
 # A transfer that ended with these moved data; the remaining problems are listed in the log
 PARTIAL_TRANSFER_CODES = frozenset({23, 24})
+# Files that were listed and gone when rsync came to read them: a folder in use, not a fault
+VANISHED_FILES = 24
 
 
 def describe_exit(code: int) -> str:

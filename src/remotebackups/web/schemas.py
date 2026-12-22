@@ -21,6 +21,8 @@ class RunSummary(BaseModel):
     # Names in run order, so a one-folder run started from its row says which one
     folder_names: list[str]
     folders_ok: int
+    # Folders where files vanished while they were copied; they count neither as ok nor as failed
+    folders_warned: int
     folders_failed: int
     files_transferred: int
     files_deleted: int
@@ -43,6 +45,7 @@ class RunSummary(BaseModel):
             folders_total=len(record.folders),
             folder_names=[f.name for f in record.folders],
             folders_ok=record.folders_ok,
+            folders_warned=record.folders_warned,
             folders_failed=record.folders_failed,
             files_transferred=record.files_transferred,
             files_deleted=record.files_deleted,

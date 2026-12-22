@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 from remotebackups.sync.models import FolderResult, FolderStatus, RsyncStats, RunRecord, RunTrigger
-from remotebackups.sync.stats import dry_run_counts, parse_stats
+from remotebackups.sync.stats import add_tries, dry_run_counts, parse_stats
 
 # Captured from rsync 3.4 with --stats; thousands separators included
 RSYNC_34_STATS = """
@@ -82,3 +82,27 @@ def test_a_dry_run_is_counted_per_folder_and_in_total() -> None:
         "Dry run: music: no count, rsync did not reach its summary",
         "Dry run total: 13 files would be sent, 3 deleted",
     ]
+
+
+def test_two_tries_of_a_folder_add_what_they_moved() -> None:
+    first = RsyncStats(
+        files_total=61, files_transferred=60, files_created=60, total_size=12_000_000,
+        bytes_sent=10_005_770, bytes_received=1_156, speedup=1.2,
+    )  # fmt: skip
+    second = RsyncStats(
+        files_total=51, files_transferred=2, files_deleted=1, total_size=10_000_000,
+        bytes_sent=900, bytes_received=40, speedup=9000.0,
+    )  # fmt: skip
+    both = add_tries(first, second)
+    assert both is not None
+    assert (both.files_transferred, both.files_created, both.files_deleted) == (62, 60, 1)
+    assert (both.bytes_sent, both.bytes_received) == (10_006_670, 1_196)
+    # The folder as the last try found it
+    assert (both.files_total, both.total_size, both.speedup) == (51, 10_000_000, 9000.0)
+
+
+def test_a_try_without_a_summary_leaves_the_other_ones() -> None:
+    only = RsyncStats(files_transferred=3)
+    assert add_tries(only, None) == only
+    assert add_tries(None, only) == only
+    assert add_tries(None, None) is None

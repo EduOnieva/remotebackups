@@ -59,7 +59,8 @@ which answers 400 with the same text; `/healthz`, the run history and the logs k
     "outcome": "completed", "started_at": "2026-11-01T11:44:49.312000Z",
     "finished_at": "2026-11-01T11:45:52.104000Z", "duration_s": 62.79,
     "folders_total": 8, "folder_names": ["documents", "photos", "..."],
-    "folders_ok": 8, "folders_failed": 0, "files_transferred": 1, "files_deleted": 0,
+    "folders_ok": 8, "folders_warned": 0, "folders_failed": 0,
+    "files_transferred": 1, "files_deleted": 0,
     "bytes_sent": 250060676,
     "reason": null, "current_folder": null
   },
@@ -102,8 +103,10 @@ Timestamps are UTC, except `next_run_at`, which is in `TZ`.
 }
 ```
 
-`status` is `pending`, `running`, `ok`, `failed`, `cancelled` or `skipped`; `message`
-explains a failure or a skip in words, including the rsync exit code's meaning. `stats` is
+`status` is `pending`, `running`, `ok`, `warning`, `failed`, `cancelled` or `skipped`;
+`message` explains a failure, a warning or a skip in words, including the rsync exit code's
+meaning. `warning` is a folder whose files vanished while they were copied, also in a second
+try; a summary counts it in `folders_warned`, not in `folders_ok` or `folders_failed`. `stats` is
 null when rsync printed no `--stats` block (it did not start, or was stopped early).
 
 ## The log

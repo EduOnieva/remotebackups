@@ -64,3 +64,13 @@ def dry_run_counts(record: RunRecord) -> list[str]:
 
 def _would(sent: int, deleted: int) -> str:
     return f"{sent} file{'' if sent == 1 else 's'} would be sent, {deleted} deleted"
+
+
+def add_tries(first: RsyncStats | None, second: RsyncStats | None) -> RsyncStats | None:
+    """The stats of a folder that was tried twice: what both tries moved, the second's totals."""
+    if first is None or second is None:
+        return second or first
+    moved = ("files_transferred", "files_created", "files_deleted", "bytes_sent", "bytes_received")
+    return second.model_copy(
+        update={name: getattr(first, name) + getattr(second, name) for name in moved}
+    )

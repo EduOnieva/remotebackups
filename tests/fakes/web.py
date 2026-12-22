@@ -140,17 +140,19 @@ class Harness:
         return self.config
 
     def finished_run(
-        self, outcome: RunOutcome = RunOutcome.COMPLETED, failed: int = 0
+        self, outcome: RunOutcome = RunOutcome.COMPLETED, failed: int = 0, warned: int = 0
     ) -> RunRecord:
-        """A completed run in history, newest by construction."""
+        """A completed run in history, newest by construction: the first `failed` folders
+        failed, the next `warned` ones ended with vanished files."""
         self.clock.advance(60)
+        ended = [(FolderStatus.FAILED, 23)] * failed + [(FolderStatus.WARNING, 24)] * warned
         folders = [
             FolderResult(
                 name=f.name,
                 source=f.source,
                 destination=f.destination,
-                status=FolderStatus.FAILED if i < failed else FolderStatus.OK,
-                exit_code=23 if i < failed else 0,
+                status=ended[i][0] if i < len(ended) else FolderStatus.OK,
+                exit_code=ended[i][1] if i < len(ended) else 0,
             )
             for i, f in enumerate(self.config.enabled_folders)
         ]

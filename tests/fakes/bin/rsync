@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Stand-in for rsync, driven by environment variables.
 
-FAKE_RSYNC_MODE: ok (default) | exit:<code> | hang | hang-ignore-term
+FAKE_RSYNC_MODE: ok (default) | exit:<code> | exit-seq:<code>,<code> | hang | hang-ignore-term
+    exit-seq gives one code per invocation and succeeds after the last: a first try and a retry
 FAKE_RSYNC_ARGS_FILE: append this invocation's argv as a JSON line
 FAKE_RSYNC_LINES: number of filler file lines to print (default 3)
 FAKE_RSYNC_DELETED: the count in the summary's "Number of deleted files" line (default 0)
@@ -57,6 +58,16 @@ def main() -> int:
             handle.write(json.dumps(sys.argv) + "\n")
 
     mode = setting("rsync_mode", "ok") or "ok"
+    if mode.startswith("exit-seq:"):
+        codes = mode.split(":", 1)[1].split(",")
+        counter = os.path.join(os.path.expanduser("~"), ".remotebackups-fake-rsync-calls")
+        seen = 0
+        if os.path.exists(counter):
+            with open(counter, encoding="utf-8") as handle:
+                seen = int(handle.read())
+        with open(counter, "w", encoding="utf-8") as handle:
+            handle.write(str(seen + 1))
+        mode = f"exit:{codes[seen]}" if seen < len(codes) else "ok"
     print("sending incremental file list", flush=True)
 
     if mode.startswith("hang"):
@@ -73,8 +84,18 @@ def main() -> int:
 
     if mode.startswith("exit:"):
         code = int(mode.split(":", 1)[1])
+        if code == 24:
+            # As rsync 3.5.2 prints it: the files, its summary, then the warning
+            print('file has vanished: "/data/docs/upload.part"', flush=True)
+            print(stats(), flush=True)
+            print(
+                "rsync warning: some files vanished before they could be transferred "
+                "(code 24) at main.c(1416) [sender=3.5.2]",
+                flush=True,
+            )
+            return code
         print(f'rsync: [sender] send_files failed to open "x": Permission denied (13)', flush=True)
-        if code in (23, 24):
+        if code == 23:
             print(stats(), flush=True)
         print(f"rsync error: some files/attrs were not transferred (code {code})", flush=True)
         return code

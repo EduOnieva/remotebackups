@@ -27,6 +27,14 @@ Outcomes: **completed**, **completed with errors** (some folders failed, the res
 **cancelled** (Stop, or the container was stopped) and **aborted** (the application was
 killed mid-run; marked at the next start).
 
+A folder can also end as a **warning**. That is rsync's exit 24: files that were listed and
+gone when rsync came to read them, which is what a folder in use looks like. Such a folder is
+tried once more at once, and a clean second try is *ok*. If files vanish again it is a
+warning and not a failure, because everything that was there was copied. A run with warnings
+and no failed folder is **completed**: `run-once` exits 0, no message is sent, and
+`sync_errors` in `/api/pool_status` stays 0. The page shows the folder in amber, with what
+happened in its note.
+
 ## Scheduled and manual
 
 | | Scheduled | Manual |
@@ -104,12 +112,14 @@ service posts one JSON message to it:
 | `remote_recovered` | the first good check after that |
 | `test` | **Send test message** in the Remote card, shown once a URL is set |
 
-A stopped or cancelled run sends nothing; someone stopped it. Messages come from the
-service, not from `run-once`, and what was reported is forgotten at a restart.
+A stopped or cancelled run sends nothing; someone stopped it. Neither does a run whose
+only blemish is a folder with a warning. Messages come from the service, not from
+`run-once`, and what was reported is forgotten at a restart.
 
 The body carries `title`, `message` and `body`, the fields the common receivers read, then
 the facts as their own keys: `event`, `instance` (`notify.name`), and for runs `run_id`,
-`outcome`, `trigger`, `dry_run`, `folders_total`, `folders_ok` and `folders_failed`. It never
+`outcome`, `trigger`, `dry_run`, `folders_total`, `folders_ok`, `folders_warned` and
+`folders_failed`. It never
 holds a path, a folder's source or destination, or a host name, since the receiver may be a
 public service.
 
@@ -118,7 +128,8 @@ public service.
  "message": "Backup 20261207T023000Z-ab12 ended with errors: 7 of 8 folders ok, 1 failed.",
  "body": "...the same...", "event": "run_problem", "instance": "server-a",
  "run_id": "20261207T023000Z-ab12", "outcome": "completed_with_errors", "trigger": "scheduled",
- "dry_run": false, "folders_total": 8, "folders_ok": 7, "folders_failed": 1}
+ "dry_run": false, "folders_total": 8, "folders_ok": 7, "folders_warned": 0,
+ "folders_failed": 1}
 ```
 
 The URL for common receivers:

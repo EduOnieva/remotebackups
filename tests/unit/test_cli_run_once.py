@@ -97,3 +97,13 @@ def test_run_once_beside_an_active_run_is_refused_and_leaves_that_run_alone(
     assert still is not None and still.outcome is RunOutcome.RUNNING
     assert history.log_path(live.id).read_text() == "started\n"
     assert [r.id for r in history.list_runs()] == [live.id], "nothing new was recorded"
+
+
+def test_run_once_with_vanished_files_ends_clean_and_says_warning(
+    configured: Path, fake_bin: FakeBinaries, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake_bin.configure(rsync_mode="exit:24")
+    assert main(["run-once"]) == 0, "a warning is not a failed run"
+    out = capsys.readouterr().out
+    assert "  docs: warning (files vanished while they were copied, in both tries" in out
+    assert out.rstrip().endswith("Outcome: completed")

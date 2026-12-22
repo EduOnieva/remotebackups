@@ -42,13 +42,15 @@ def notifier(config: Config, recorder: Recorder) -> Notifier:
     return Notifier(lambda: config, 300.0, recorder)
 
 
-def run(outcome: RunOutcome, failed: int = 0, dry_run: bool = False) -> RunRecord:
+def run(outcome: RunOutcome, failed: int = 0, dry_run: bool = False, warned: int = 0) -> RunRecord:
+    """Three folders: the first `failed` ones failed, the next `warned` ones have a warning."""
+    statuses = [FolderStatus.FAILED] * failed + [FolderStatus.WARNING] * warned
     folders = [
         FolderResult(
             name=f"folder-{i}",
             source=f"/data/secret-{i}",
             destination=f"/mnt/tank/backup/secret-{i}",
-            status=FolderStatus.FAILED if i < failed else FolderStatus.OK,
+            status=statuses[i] if i < len(statuses) else FolderStatus.OK,
         )
         for i in range(3)
     ]
@@ -205,3 +207,32 @@ async def test_post_json_fails_on_an_error_status(receiver: str) -> None:
     Receiver.status = 404
     with pytest.raises(OSError, match="HTTP Error 404"):
         await asyncio.to_thread(post_json, f"{receiver}/wrong", {"title": "t"})
+
+
+async def test_a_run_whose_only_blemish_is_a_warning_sends_nothing(
+    notified: Config, recorder: Recorder
+) -> None:
+    n = notifier(notified, recorder)
+    n.run_finished(run(RunOutcome.COMPLETED, warned=2))
+    await settle(n)
+    assert recorder.sent == [], "a quiet phone means the copies are fine"
+
+
+async def test_the_counts_of_a_message_name_the_warnings(
+    notified: Config, recorder: Recorder
+) -> None:
+    n = notifier(notified, recorder)
+    n.run_finished(run(RunOutcome.COMPLETED_WITH_ERRORS, failed=1, warned=1))
+    n.run_finished(run(RunOutcome.COMPLETED, warned=1))
+    await settle(n)
+
+    problem, recovered = (body for _, body in recorder.sent)
+    assert problem["message"].endswith("1 of 3 folders ok, 1 failed, 1 with a warning.")
+    assert (problem["folders_ok"], problem["folders_warned"], problem["folders_failed"]) == (
+        1,
+        1,
+        1,
+    )
+    # The first good run after a problem is told, warning or not
+    assert recovered["event"] == "run_recovered"
+    assert recovered["message"].endswith("2 of 3 folders ok, 0 failed, 1 with a warning.")

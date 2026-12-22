@@ -169,7 +169,8 @@ def _body(
 
 def _counts(record: RunRecord) -> str:
     total = len(record.folders)
-    return f"{record.folders_ok} of {total} folders ok, {record.folders_failed} failed"
+    warned = f", {record.folders_warned} with a warning" if record.folders_warned else ""
+    return f"{record.folders_ok} of {total} folders ok, {record.folders_failed} failed{warned}"
 
 
 def _run_facts(record: RunRecord) -> dict[str, Any]:
@@ -180,5 +181,6 @@ def _run_facts(record: RunRecord) -> dict[str, Any]:
         "dry_run": record.dry_run,
         "folders_total": len(record.folders),
         "folders_ok": record.folders_ok,
+        "folders_warned": record.folders_warned,
         "folders_failed": record.folders_failed,
     }

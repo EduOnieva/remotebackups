@@ -148,6 +148,24 @@ def test_the_folders_of_a_run_say_how_many_files_were_deleted(
     expect(photos.nth(4)).to_have_text(NO_VALUE)
 
 
+def test_a_run_with_a_warning_is_amber_and_counts_the_folder_as_done(
+    page: Page, server: str, harness: Harness
+) -> None:
+    run = harness.finished_run(warned=1)
+    page.goto(server)
+
+    expect(page.locator("#state")).to_have_text("Completed")
+    expect(page.locator("#last-run")).to_contain_text("1 with a warning")
+    page.locator("#runs-card summary").click()
+    folders = page.locator(f"#runs tr[data-id='{run.id}'] td").nth(4)
+    expect(folders).to_have_text("2/2")
+    expect(folders).to_have_class(re.compile("warn-text"))
+    page.locator("#run-folders-wrap summary").click()
+    status = page.locator("#run-folders tbody tr").filter(has_text="docs").locator("td").nth(1)
+    expect(status).to_have_text("warning")
+    expect(status).to_have_class(re.compile("warn-text"))
+
+
 def test_a_folder_paused_from_its_row(page: Page, server: str, harness: Harness) -> None:
     page.goto(server)
     page.locator("#folders-card summary").click()

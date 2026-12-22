@@ -112,6 +112,13 @@ as permissions on a share whose ACLs forbid it, or the extended attribute of `ow
 fake-super` on a file system without user extended attributes. The run is marked
 *completed with errors*, or *failed* when every folder failed; everything else was copied.
 
+**`files vanished while they were copied, in both tries (rsync exit 24)`** (a warning)
+The folder changes while it is read: a download folder, a mail store, a database. rsync
+lists each file as `file has vanished`. The folder was already tried a second time, and
+everything that was there was copied, so it is a warning and the run still counts as
+completed; the next run takes what is there then. If it is the same files every night,
+leave them out with `excludes:`, or copy a snapshot of the folder instead of the live one.
+
 **Runs through `rrsync` fail for files that already exist at the destination**
 Check the destination's rsync version: 3.5.0 and 3.5.1 have this bug in `rrsync`, and 3.5.2
 fixes it. See [[Destinations]].
@@ -315,5 +322,7 @@ SIGKILL sent when rsync has not gone ten seconds after Stop.
 | 35 | timeout waiting for daemon connection |
 | 255 | ssh could not connect or authenticate |
 
-23 and 24 mean data moved and some files did not; the run is *completed with errors* (or
-*failed* when every folder failed) and the log lists them.
+23 means data moved and some files did not; the run is *completed with errors* (or
+*failed* when every folder failed) and the log lists them. 24 means files were gone when
+rsync came to read them: the folder is tried once more, and if it ends the same way it is a
+*warning*, which fails neither the folder nor the run.

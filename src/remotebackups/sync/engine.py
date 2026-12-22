@@ -12,12 +12,13 @@ from remotebackups.config.schema import Config, FolderConfig
 from remotebackups.paths import ConfigPaths
 from remotebackups.sync.command import RsyncCommand, RsyncCommandBuilder, deletes
 from remotebackups.sync.executor import ProcessRunner
-from remotebackups.sync.exit_codes import PARTIAL_TRANSFER_CODES, describe_exit
+from remotebackups.sync.exit_codes import PARTIAL_TRANSFER_CODES, VANISHED_FILES, describe_exit
 from remotebackups.sync.history import RunHistory
 from remotebackups.sync.log import RunLog
 from remotebackups.sync.models import (
     FolderResult,
     FolderStatus,
+    RsyncStats,
     RunOptions,
     RunOutcome,
     RunRecord,
@@ -25,7 +26,7 @@ from remotebackups.sync.models import (
     RunTrigger,
 )
 from remotebackups.sync.ssh import SshSetup, SshSetupError, minimal_env
-from remotebackups.sync.stats import dry_run_counts, parse_stats
+from remotebackups.sync.stats import add_tries, dry_run_counts, parse_stats
 
 logger = logging.getLogger(__name__)
 
@@ -187,7 +188,8 @@ class SyncEngine:
             log.event(
                 "INFO" if record.outcome is RunOutcome.COMPLETED else "WARN",
                 f"Run {record.id} finished: outcome={record.outcome.value} "
-                f"ok={record.folders_ok} failed={record.folders_failed}",
+                f"ok={record.folders_ok} failed={record.folders_failed}"
+                + (f" warned={record.folders_warned}" if record.folders_warned else ""),
             )
             log.close()
             self._history.save(record)
@@ -242,6 +244,52 @@ class SyncEngine:
             return
         log.event("INFO", command.display())
 
+        exit_code, stats = await self._attempt(command, log)
+        retried = False
+        if exit_code == VANISHED_FILES and not self._cancel_reason:
+            # A folder that changed while rsync read it. A second pass usually finds it at
+            # rest, and what the first pass copied is not copied again
+            retried = True
+            log.event(
+                "WARN",
+                f"Folder {folder.name}: files vanished while they were copied (rsync exit "
+                f"{VANISHED_FILES}); trying this folder once more",
+            )
+            exit_code, again = await self._attempt(command, log)
+            stats = add_tries(stats, again)
+
+        result.exit_code = exit_code
+        result.stats = stats
+        result.finished_at = self._clock.now()
+        if exit_code == 0:
+            result.status = FolderStatus.OK
+            if retried:
+                result.message = "files vanished during the first try; the second try was clean"
+            log.event("INFO", f"Folder {folder.name}: done")
+        elif self._cancel_reason:
+            result.status = FolderStatus.CANCELLED
+            result.message = f"interrupted by stop ({self._cancel_reason}); rsync exit {exit_code}"
+            log.event("WARN", f"Folder {folder.name}: {result.message}")
+        elif exit_code == VANISHED_FILES:
+            # Only reached after the retry: still a folder in use. Everything that was there
+            # to copy was copied, so this does not fail the folder
+            result.status = FolderStatus.WARNING
+            result.message = (
+                "files vanished while they were copied, in both tries (rsync exit "
+                f"{VANISHED_FILES}); everything else was copied, so this is a warning and not "
+                "a failure"
+            )
+            log.event("WARN", f"Folder {folder.name}: {result.message}")
+        else:
+            result.status = FolderStatus.FAILED
+            meaning = describe_exit(exit_code)
+            if exit_code in PARTIAL_TRANSFER_CODES:
+                meaning += " (see the rsync messages above)"
+            result.message = f"rsync exit {exit_code}: {meaning}"
+            log.event("ERROR", f"Folder {folder.name}: {result.message}")
+
+    async def _attempt(self, command: RsyncCommand, log: RunLog) -> tuple[int, RsyncStats | None]:
+        """Run the folder's rsync once: its exit code, and what its summary said."""
         tail: list[str] = []
         in_stats = False
 
@@ -257,24 +305,7 @@ class SyncEngine:
         env = {**minimal_env(), **command.env}
         exit_code = await self._runner.run(command.argv, env)
         self._runner = None
-
-        result.exit_code = exit_code
-        result.stats = parse_stats(tail)
-        result.finished_at = self._clock.now()
-        if exit_code == 0:
-            result.status = FolderStatus.OK
-            log.event("INFO", f"Folder {folder.name}: done")
-        elif self._cancel_reason:
-            result.status = FolderStatus.CANCELLED
-            result.message = f"interrupted by stop ({self._cancel_reason}); rsync exit {exit_code}"
-            log.event("WARN", f"Folder {folder.name}: {result.message}")
-        else:
-            result.status = FolderStatus.FAILED
-            meaning = describe_exit(exit_code)
-            if exit_code in PARTIAL_TRANSFER_CODES:
-                meaning += " (see the rsync messages above)"
-            result.message = f"rsync exit {exit_code}: {meaning}"
-            log.event("ERROR", f"Folder {folder.name}: {result.message}")
+        return exit_code, parse_stats(tail)
 
     def _outcome(self, record: RunRecord) -> RunOutcome:
         if self._cancel_reason:

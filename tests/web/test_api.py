@@ -517,3 +517,22 @@ async def test_each_folder_says_whether_it_mirrors(client: AsyncClient, harness:
     )
     folders = (await client.get("/api/folders")).json()
     assert [(f["name"], f["mirror"]) for f in folders] == [("docs", True), ("photos", False)]
+
+
+async def test_a_folder_with_a_warning_is_counted_on_its_own(
+    client: AsyncClient, harness: Harness
+) -> None:
+    run = harness.finished_run(warned=1)
+
+    summary = (await client.get("/api/runs?limit=1")).json()[0]
+    assert (summary["folders_ok"], summary["folders_warned"], summary["folders_failed"]) == (
+        1,
+        1,
+        0,
+    )
+    assert summary["outcome"] == "completed"
+    detail = (await client.get(f"/api/runs/{run.id}")).json()
+    assert [f["status"] for f in detail["folders"]] == ["warning", "ok"]
+    # A dashboard that counts errors sees none
+    assert (await client.get("/api/pool_status")).json()["sync_errors"] == 0
+    assert (await client.get("/api/status")).json()["last_run"]["folders_warned"] == 1

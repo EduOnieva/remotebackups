@@ -210,7 +210,7 @@ function renderProgress(current) {
   // The rows only exist while a run is active; dashes in an idle card say nothing
   for (const id of ["row-trigger", "row-progress", "row-elapsed", "progress-bar"]) $(id).hidden = !current;
   if (!current) return;
-  const done = current.folders_ok + current.folders_failed;
+  const done = current.folders_ok + current.folders_warned + current.folders_failed;
   $("trigger").textContent = runKind(current);
   $("progress").textContent = `${done} of ${current.folders_total} folders${current.current_folder ? ` · ${current.current_folder}` : ""}`;
   $("elapsed").textContent = fmtDuration((Date.now() - new Date(current.started_at)) / 1000);
@@ -233,6 +233,12 @@ function renderLastRun(last, running) {
     failed.className = "bad";
     failed.textContent = ` · ${last.folders_failed} failed`;
     dd.appendChild(failed);
+  }
+  if (last.folders_warned) {
+    const warned = document.createElement("span");
+    warned.className = "warn-text";
+    warned.textContent = ` · ${last.folders_warned} with a warning`;
+    dd.appendChild(warned);
   }
 }
 
@@ -311,8 +317,13 @@ function renderRuns() {
     const tr = document.createElement("tr");
     tr.dataset.id = r.id;
     if (r.id === selectedRun) tr.classList.add("selected");
-    // "15/16" in red says it: the failed folder is the one missing from the count
-    const folders = cell(`${r.folders_ok}/${r.folders_total}`, r.folders_failed ? "num bad" : "num");
+    // "15/16" in red says it: the failed folder is the one missing from the count. A folder
+    // with a warning was copied, so it counts, and amber says to look at its note
+    const folders = cell(
+      `${r.folders_ok + r.folders_warned}/${r.folders_total}`,
+      r.folders_failed ? "num bad" : r.folders_warned ? "num warn-text" : "num",
+    );
+    if (r.folders_warned) folders.title = `${r.folders_warned} with a warning: files vanished while they were copied`;
     tr.append(
       cell(fmtTime(r.started_at)),
       cell(runKind(r)),
@@ -327,7 +338,7 @@ function renderRuns() {
   }
 }
 
-const FOLDER_STATUS_CLASS = { ok: "ok", failed: "bad", running: "state-running", cancelled: "warn-text" };
+const FOLDER_STATUS_CLASS = { ok: "ok", warning: "warn-text", failed: "bad", running: "state-running", cancelled: "warn-text" };
 
 // What happened to each folder of the selected run: the numbers the log buries in rsync output
 function renderRunFolders(detail) {

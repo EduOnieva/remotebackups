@@ -488,3 +488,84 @@ async def test_a_dry_run_of_an_empty_mirror_source_still_starts_rsync(
     assert record is not None and record.outcome is RunOutcome.COMPLETED
     argv = json.loads(args_file.read_text().splitlines()[0])
     assert "--delete" in argv and "--dry-run" in argv
+
+
+async def test_vanished_files_get_one_retry_and_a_clean_retry_is_ok(
+    engine: SyncEngine, history: RunHistory, fake_bin: FakeBinaries, tmp_path: Path
+) -> None:
+    args_file = tmp_path / "rsync-args"
+    fake_bin.configure(rsync_mode="exit-seq:24", rsync_args_file=str(args_file))
+
+    await engine.start(RunTrigger.MANUAL, RunOptions(folders=["docs"]))
+    record = await engine.wait()
+
+    assert record is not None and record.outcome is RunOutcome.COMPLETED
+    docs = record.folders[0]
+    assert docs.status is FolderStatus.OK
+    assert docs.exit_code == 0
+    assert docs.message == "files vanished during the first try; the second try was clean"
+    # What both tries moved is added up
+    assert docs.stats is not None
+    assert (docs.stats.files_transferred, docs.stats.bytes_sent) == (6, 25_000)
+    assert docs.stats.files_total == 1234
+    calls = [json.loads(line) for line in args_file.read_text().splitlines()]
+    assert len(calls) == 2 and calls[0] == calls[1], "the same command, once more"
+    log = history.log_path(record.id).read_text()
+    assert 'docs | file has vanished: "/data/docs/upload.part"' in log
+    assert (
+        "[WARN] Folder docs: files vanished while they were copied (rsync exit 24); trying" in log
+    )
+    assert "[ERROR]" not in log
+    assert (record.folders_ok, record.folders_warned, record.folders_failed) == (1, 0, 0)
+
+
+async def test_files_that_vanish_in_both_tries_are_a_warning_not_a_failure(
+    engine: SyncEngine, history: RunHistory, fake_bin: FakeBinaries, tmp_path: Path
+) -> None:
+    args_file = tmp_path / "rsync-args"
+    fake_bin.configure(rsync_mode="exit:24", rsync_args_file=str(args_file))
+
+    await engine.start(RunTrigger.SCHEDULED, RunOptions(rsync_timeout=3600))
+    record = await engine.wait()
+
+    assert record is not None
+    assert record.outcome is RunOutcome.COMPLETED, "warnings do not make a run one with errors"
+    assert [f.status for f in record.folders] == [FolderStatus.WARNING, FolderStatus.WARNING]
+    assert (record.folders_ok, record.folders_warned, record.folders_failed) == (0, 2, 0)
+    docs = record.folders[0]
+    assert docs.exit_code == 24
+    assert docs.message is not None
+    assert docs.message.startswith("files vanished while they were copied, in both tries")
+    assert docs.message.endswith("so this is a warning and not a failure")
+    assert len(args_file.read_text().splitlines()) == 4, "two folders, each tried twice and no more"
+    log = history.log_path(record.id).read_text()
+    assert "[WARN] Folder docs: files vanished while they were copied, in both tries" in log
+    assert "[ERROR]" not in log
+    assert "outcome=completed ok=0 failed=0 warned=2" in log
+
+
+async def test_another_error_in_the_retry_fails_the_folder(
+    engine: SyncEngine, fake_bin: FakeBinaries
+) -> None:
+    fake_bin.configure(rsync_mode="exit-seq:24,23")
+
+    await engine.start(RunTrigger.MANUAL, RunOptions(folders=["docs"]))
+    record = await engine.wait()
+
+    assert record is not None and record.outcome is RunOutcome.FAILED
+    docs = record.folders[0]
+    assert docs.status is FolderStatus.FAILED
+    assert docs.exit_code == 23
+    assert docs.message is not None and docs.message.startswith("rsync exit 23")
+
+
+async def test_any_other_error_is_not_retried(
+    engine: SyncEngine, fake_bin: FakeBinaries, tmp_path: Path
+) -> None:
+    args_file = tmp_path / "rsync-args"
+    fake_bin.configure(rsync_mode="exit:23", rsync_args_file=str(args_file))
+
+    await engine.start(RunTrigger.MANUAL, RunOptions(folders=["docs"]))
+    await engine.wait()
+
+    assert len(args_file.read_text().splitlines()) == 1
