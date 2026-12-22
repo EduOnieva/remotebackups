@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Changed
+- Every line of a run's log that belongs to a folder starts with the folder's name and ` | `, the tool's own lines and rsync's alike, so a line says which folder it is about and `grep '^documents | '` picks one folder out. The lines of the run itself, its start and its end, carry no name. The name's bytes count toward `history.max_log_bytes`.
 - The integration stack runs the container as the example compose files do: read-only, the runtime folder in memory, and `DAC_READ_SEARCH` as its one capability. A change that writes outside `/config`, or needs another capability, now fails in the tests instead of on a server.
 
 ## 2.11 - 2026-12-22

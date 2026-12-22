@@ -127,7 +127,18 @@ and above; `LOG_LEVEL=DEBUG` only adds the debug output of the libraries it uses
 
 Each run has a record and a log under `/config/runs/`, `<id>.json` and `<id>.log`. The log
 holds the engine's own lines, timestamped and tagged `[INFO]`, `[WARN]`, `[ERROR]`, and the
-raw rsync output between them. The UI loads the last 256 KiB of a big log and keeps 2,000
+raw rsync output between them. Every line written while a folder is copied starts with that
+folder's name, so `grep '^documents | '` picks one folder out of a run; the lines of the run
+itself, its start and its end, carry no name:
+
+```
+2026-12-23 02:30:00 [INFO] Run 20261223T013000Z-ab12 started: trigger=scheduled ...
+documents | 2026-12-23 02:30:00 [INFO] Folder documents: /data/documents -> /mnt/backup/documents
+documents | taxes/2026.pdf
+documents | 2026-12-23 02:30:04 [INFO] Folder documents: done
+```
+
+The UI loads the last 256 KiB of a big log and keeps 2,000
 lines on screen; the file name in the log title downloads the whole file. A single log is
 capped at `history.max_log_bytes` (50 MiB); past it rsync lines are counted, not stored.
 

@@ -68,6 +68,15 @@ async def test_successful_run(
     assert "[INFO] Folder docs:" in log
     assert "sending incremental file list" in log
     assert "outcome=completed ok=2 failed=0" in log
+    # Every line of a folder starts with its name; the run's own lines carry none
+    lines = log.splitlines()
+    assert "docs | sending incremental file list" in lines
+    assert "photos | file0.bin" in lines
+    named = [line.split(" | ", 1)[0] for line in lines if " | " in line]
+    assert named[: len(named) // 2] == ["docs"] * (len(named) // 2)
+    assert named[len(named) // 2 :] == ["photos"] * (len(named) // 2)
+    assert " [INFO] Run " in lines[0] and not lines[0].startswith(("docs", "photos"))
+    assert " [INFO] Run " in lines[-1] and not lines[-1].startswith(("docs", "photos"))
 
     calls = [json.loads(line) for line in args_file.read_text().splitlines()]
     assert len(calls) == 2

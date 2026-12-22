@@ -1,4 +1,8 @@
-"""The per-run log file: rsync output plus the engine's own tagged lines."""
+"""The per-run log file: rsync output plus the engine's own tagged lines.
+
+Every line written while a folder is copied starts with that folder's name, so a line can be
+told apart, and one folder picked out with `grep '^documents | '`.
+"""
 
 from collections.abc import Callable
 from datetime import datetime
@@ -17,6 +21,8 @@ class RunLog:
         self._size = 0
         self._capped = False
         self.lines_dropped = 0
+        # The folder being copied, set by the engine; None for the lines of the run itself
+        self.folder: str | None = None
         self._file = path.open("a", encoding="utf-8", buffering=1)
 
     def event(self, level: str, message: str) -> None:
@@ -32,6 +38,8 @@ class RunLog:
         self._file.close()
 
     def _write(self, text: str, *, bypass_cap: bool) -> None:
+        if self.folder is not None:
+            text = f"{self.folder} | {text}"
         encoded = text.encode("utf-8")
         if not bypass_cap and self._size + len(encoded) > self._max_bytes:
             self.lines_dropped += 1

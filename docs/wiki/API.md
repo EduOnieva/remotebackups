@@ -107,6 +107,9 @@ null when rsync printed no `--stats` block (it did not start, or was stopped ear
 
 ## The log
 
+Each line of a folder starts with the folder's name and ` | `; [[Operations]] shows the
+shape.
+
 `GET /api/runs/{id}/log?tail=65536` returns text with three headers: `X-Log-Start` and
 `X-Log-Offset` are the byte range returned, `X-Log-Complete` says whether the run is over
 and the range reaches the end. To follow a running log, call again with `offset` set to the

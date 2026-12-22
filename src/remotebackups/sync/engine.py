@@ -157,7 +157,11 @@ class SyncEngine:
                     result.message = f"run cancelled ({self._cancel_reason})"
                     continue
                 command = builder.build(folder, options)
-                await self._sync_folder(folder, result, command, options, log, record)
+                log.folder = folder.name
+                try:
+                    await self._sync_folder(folder, result, command, options, log, record)
+                finally:
+                    log.folder = None
                 self._history.save(record)
             record.outcome = self._outcome(record)
         except SshSetupError as exc:

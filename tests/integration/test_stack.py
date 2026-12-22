@@ -134,6 +134,7 @@ def test_manual_run_copies_the_folder(app: httpx.Client) -> None:
     assert folder["stats"]["files_transferred"] == 2
     log = app.get(f"/api/runs/{record['id']}/log").text
     assert "--no-owner" in log and "--delete" not in log
+    assert "docs | nested/deep.txt" in log.splitlines(), "rsync's lines carry the folder's name"
     # Trust-on-first-use happened during the startup probe; the pin must be there
     assert "sshd" in (APP_CONFIG / "ssh" / "known_hosts").read_text()
 
