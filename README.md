@@ -27,8 +27,8 @@ through Tailscale, or a machine on your LAN.
 - **Safe defaults.** Key authentication, host keys pinned on first use, rsync and ssh never
   see the application's secrets, and `--delete` is never part of a scheduled run unless a
   folder asks for it with `mirror: true`. The compose
-  files run the container read-only with every capability dropped but the two root needs to
-  read your folders and write `/config`.
+  files run the container read-only with every capability dropped but the one root needs to
+  read your folders.
 - **TrueNAS SCALE aware.** Optional card with each pool's usage, health and last scrub plus the
   current alerts, from the TrueNAS API; `/api/pool_status` keeps the v1 shape for dashboards.
 
@@ -38,13 +38,18 @@ through Tailscale, or a machine on your LAN.
 
 ## Quick start
 
-1. Create a folder for the container's state. Your SSH private key stays where it is: the
-   compose file below mounts that one file read-only at `/run/secrets/ssh_key`, the place the
-   container looks by default.
+1. Create a folder for the container's state, as root: the folder belongs to root, because
+   the container keeps no capability to write another user's files. Your SSH private key
+   stays where it is: the compose file below mounts that one file read-only at
+   `/run/secrets/ssh_key`, the place the container looks by default.
 
    ```bash
-   mkdir -p remotebackups/config
+   mkdir -p remotebackups && cd remotebackups
+   sudo mkdir -p config
    ```
+
+   A `config` folder that already exists and belongs to you: `sudo chown root: config`, and
+   `sudo chown -R root: config/runs config/ssh` when those two are there.
 
    The matching public key goes into the destination user's `authorized_keys` (on TrueNAS:
    the user's *Public SSH Key* field). The key must have no passphrase, since nobody is there
@@ -71,7 +76,7 @@ through Tailscale, or a machine on your LAN.
        security_opt:
          - no-new-privileges:true
        cap_drop: [ALL]
-       cap_add: [DAC_READ_SEARCH, DAC_OVERRIDE]
+       cap_add: [DAC_READ_SEARCH]
        read_only: true
        tmpfs:
          - /run/remotebackups

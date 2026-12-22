@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -126,6 +127,46 @@ def test_unwritable_config_dir_is_one_sentence_and_exit_3(
         f"{blocker / 'config'} needs a mounted folder, and {tmp_path / 'run'} a tmpfs in a "
         "read-only container\n"
     )
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root with every capability writes anywhere")
+@pytest.mark.parametrize(
+    ("existing", "fix"),
+    [
+        ((), "sudo chown root: <config>"),
+        (
+            ("runs", "ssh"),
+            "sudo chown root: <config> && sudo chown -R root: <config>/runs <config>/ssh",
+        ),
+    ],
+    ids=["first-start", "after-earlier-starts"],
+)
+def test_a_config_dir_of_another_user_names_the_fix_and_exits_3(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    existing: tuple[str, ...],
+    fix: str,
+) -> None:
+    # What root without DAC_OVERRIDE meets in a folder of another user: no write permission
+    config = tmp_path / "config"
+    config.mkdir()
+    for name in existing:
+        (config / name).mkdir()
+        (config / name).chmod(0o555)
+    config.chmod(0o555)
+    monkeypatch.setenv("CONFIG_DIR", str(config))
+    monkeypatch.setenv("RUNTIME_DIR", str(tmp_path / "run"))
+    try:
+        assert main(["run"]) == 3
+    finally:
+        config.chmod(0o755)
+
+    err = capsys.readouterr().err
+    assert err.startswith(f"Cannot start: cannot write {config}")
+    assert "(Permission denied)" in err
+    assert f"{config} and its runs/ and ssh/ must belong to root" in err
+    assert err.endswith(f"\n  {fix}\n")
 
 
 @pytest.mark.parametrize(

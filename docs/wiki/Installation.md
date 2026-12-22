@@ -60,10 +60,11 @@ services:
     stop_grace_period: 30s # a running rsync gets SIGTERM and ten seconds before SIGKILL
     security_opt:
       - no-new-privileges:true # nothing in the container needs to gain privileges
-    # Root inside, with only what root needs here: reading your folders whatever their owner
-    # and writing /config. The rest is dropped and the image itself is mounted read-only
+    # Root inside, with only what root needs here: reading your folders whatever their owner.
+    # The rest is dropped, so ./config must belong to root (sudo mkdir -p config), and the
+    # image itself is mounted read-only
     cap_drop: [ALL]
-    cap_add: [DAC_READ_SEARCH, DAC_OVERRIDE]
+    cap_add: [DAC_READ_SEARCH]
     read_only: true
     tmpfs:
       - /run/remotebackups # the ssh config and key copy; forgotten at every start
@@ -136,13 +137,12 @@ those plainly.
 ## The container hardening
 
 The compose files run the container read-only, with every Linux capability dropped except
-two, and the runtime directory on a tmpfs:
+one, and the runtime directory on a tmpfs:
 
 | Setting | Why |
 |---|---|
 | `cap_drop: [ALL]` | Nothing in the container needs to change ownership, bind low ports, load modules or trace processes |
 | `cap_add: [DAC_READ_SEARCH]` | Root inside the container reads your folders whatever their owner and mode |
-| `cap_add: [DAC_OVERRIDE]` | Root writes `/config` even when the host directory belongs to your user |
 | `read_only: true` | The image is immutable at runtime; the only writable places are `/config` and the tmpfs |
 | `tmpfs: /run/remotebackups` | The generated ssh config, the key copy and the pause file; gone at every stop |
 | `no-new-privileges` | No setuid escalation, which nothing here uses anyway |
@@ -150,7 +150,21 @@ two, and the runtime directory on a tmpfs:
 The process runs as root inside the container because the folders you back up belong to
 whoever owns them on the host, and reading them all is the job. Running as a fixed user
 would require that user to be able to read every mounted folder, which on a typical server
-is not the case. The two capabilities are what root keeps.
+is not the case. That one capability is what root keeps.
+
+It only reads. Root without `DAC_OVERRIDE` writes nothing that belongs to another user, so
+the host folder mounted at `/config`, and `runs/` and `ssh/` inside it, must belong to root.
+Make the folder with `sudo mkdir -p config` before the first start. For a folder that
+exists:
+
+```bash
+ls -ld config config/runs config/ssh      # who owns them?
+sudo chown root: config && sudo chown -R root: config/runs config/ssh
+```
+
+`config.yaml` itself may stay yours, so you can edit it without `sudo`: the container only
+reads it. When the folder is not root's the container does not start; its log names the
+folder and this same line.
 
 ## Image tags
 

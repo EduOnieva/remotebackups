@@ -5,6 +5,10 @@
 ### Added
 - `mirror: true` on a folder entry: that folder's rsync gets `--delete` on every run, the scheduled ones too, so its backup follows the source each night. Every other folder stays as it was: a scheduled run deletes nothing there. The guard against an empty source holds for a mirror folder on every run, a dry run lists what would be deleted and deletes nothing, and `mirror: true` with `allow_delete: false` is refused when the configuration is read. The Folders card marks the folder with a *mirror* chip, `GET /api/folders` has a `mirror` field, and the folder's line in the run log ends with `(mirror)`. `--delete` stays refused in `extra_options`.
 
+### Changed
+- The compose files no longer give the container `DAC_OVERRIDE`; `DAC_READ_SEARCH`, which reads your folders whatever their owner, is the one capability left. Only writing a `/config` folder of another user needed the other. **Before you take this change into your compose file, look at who owns the config folder on the host and `runs/` and `ssh/` inside it (`ls -ld config config/runs config/ssh`), and make them root's: `sudo chown root: config && sudo chown -R root: config/runs config/ssh`.** A folder made with a plain `mkdir`, or one that was once chowned with `-R`, is not root's, and the container then does not start. `config.yaml` may stay yours. An image update alone changes nothing: the capability goes when you remove it from your own compose file. The quick start now makes the folder with `sudo mkdir -p config`.
+- When the container cannot write `/config`, `/config/runs` or `/config/ssh` because they belong to another user, the start message in the log names the folder, says it must belong to root and gives the `chown` line that fixes it.
+
 ## 2.10 - 2026-12-07
 
 ### Added

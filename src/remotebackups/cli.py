@@ -86,6 +86,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         paths.ensure()
         ensure_config_files(paths)
+    except PermissionError as exc:
+        print(_not_roots(paths, exc), file=sys.stderr)
+        return EXIT_START_ERROR
     except OSError as exc:
         # A read-only container whose /config mount or runtime tmpfs is missing ends here
         print(
@@ -183,6 +186,22 @@ def local_address(listen: str) -> str:
     """Where to reach a server listening on `listen`: loopback for "every address", in URL form."""
     host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(listen.strip(), listen.strip())
     return f"[{host}]" if ":" in host else host
+
+
+def _not_roots(paths: ConfigPaths, exc: PermissionError) -> str:
+    """What to say when the config folder cannot be written: the cause and the line that fixes it.
+
+    Without DAC_OVERRIDE, root in the container writes only what belongs to root. The log
+    alone must be enough: a backup tool that does not start after an update is a silent hole.
+    """
+    inside = " ".join(f"<config>/{d.name}" for d in (paths.runs_dir, paths.ssh_dir) if d.is_dir())
+    fix = "sudo chown root: <config>" + (f" && sudo chown -R root: {inside}" if inside else "")
+    return (
+        f"Cannot start: cannot write {exc.filename} ({exc.strerror}). {paths.config_dir} and its "
+        "runs/ and ssh/ must belong to root: the container runs without the capability to "
+        "write other users' files (DAC_OVERRIDE). Fix it on the host, where <config> is the "
+        f"folder mounted at {paths.config_dir}:\n  {fix}"
+    )
 
 
 def _report(error: ConfigError) -> int:

@@ -120,7 +120,7 @@ docs/wiki/      the guides (pushed to the GitHub wiki by hand)
 - Every dependency is pinned to an exact version (`==`) in `pyproject.toml`, a new or bumped one too; `uv.lock` is committed; `make lock-check` must pass.
 - **No new dependency without asking.** The test-only group `page` (Playwright) was accepted on 7 December 2026; item 4 was built without a new dependency.
 - The image installs no dependency group (`uv sync --no-default-groups`): `dev` and `page` are installed by default everywhere else.
-- The image is Alpine, one layer, read-only at run time, with every capability dropped but the two that reading other users' files needs. Do not add anything that needs more.
+- The image is Alpine, one layer, read-only at run time, with every capability dropped but the one that reading other users' files needs (`DAC_READ_SEARCH`); `/config` on the host belongs to root. Do not add anything that needs more.
 - GitHub Actions are pinned to commit SHAs; leave them to Dependabot.
  
 ## Git

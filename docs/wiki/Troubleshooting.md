@@ -59,6 +59,14 @@ The container is read-only (`read_only: true` in the compose files) and `/config
 mounted folder. When the message names `/run/remotebackups` instead, the runtime tmpfs is
 missing. Add the `volumes:` or the `tmpfs:` line from the compose files.
 
+**`Cannot start: cannot write /config/runs (Permission denied). /config and its runs/ and ssh/ must belong to root`** (exit 3)
+The host folder mounted at `/config`, or `runs/` or `ssh/` inside it, belongs to another
+user (the message may name `/config`, `/config/ssh` or `/config/config.yaml` and say
+"Operation not permitted"). Since 2.11 the compose files no longer give the container
+`DAC_OVERRIDE`, so root inside writes only what is root's. The message ends with the line
+that fixes it; on the host, beside the compose file:
+`sudo chown root: config && sudo chown -R root: config/runs config/ssh`.
+
 **`/config is not a mounted volume; configuration and history will be lost with the container`**
 A warning at startup: `/config` is in the container's own filesystem. Add the volume. Up to
 2.6 the image declared `/config` as a volume, so Docker put a forgotten mount in an anonymous
