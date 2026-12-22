@@ -7,9 +7,10 @@ import pytest
 from playwright.sync_api import Dialog, Page, expect
 from pydantic import SecretStr
 
-from remotebackups.config import Config, ConfigError
+from remotebackups.config import Config, ConfigError, EnvSettings, load_config
 from remotebackups.config.paused import Pauses
 from remotebackups.config.schema import NotifyConfig, Ownership
+from remotebackups.paths import ConfigPaths
 from remotebackups.sync import RunOptions
 from remotebackups.sync.models import RsyncStats
 from remotebackups.truenas.service import TrueNASDetails
@@ -488,8 +489,359 @@ def test_a_run_that_starts_does_not_pull_a_reader_off_an_old_page(
 
     start_run(page, server)
 
-    expect(page.locator("#toast")).to_contain_text("started")
-    expect(page.locator("#runs-range")).to_have_text("11\u201316 of 16")
+    # The page learns of the run at its next look at the status, every five seconds
+    expect(page.locator("#toast")).to_contain_text("started", timeout=8000)
+    expect(page.locator("#runs-range")).to_have_text("11\u201316 of 16", timeout=8000)
     expect(page.locator("#log-title a")).to_have_attribute(
         "href", f"/api/runs/{ids[10]}/log/download"
     )
+
+
+def log_in_to(page: Page, server: str) -> None:
+    page.goto(f"{server}/login")
+    page.locator("#token").fill(WEB_TOKEN)
+    page.get_by_role("button", name="Log in").click()
+    expect(page).to_have_url(f"{server}/")
+
+
+def log_in(page: Page, server: str) -> None:
+    log_in_to(page, server)
+    expect(page.locator("#state")).to_have_text("No run yet")
+
+
+def test_the_settings_card_changes_the_file_and_keeps_the_one_before(
+    page: Page, editing_server: str, paths: ConfigPaths
+) -> None:
+    by_hand = paths.config_file.read_text()
+    log_in(page, editing_server)
+    page.locator("#settings-card summary").click()
+
+    expect(page.locator("#set-cron")).to_have_value("30 2 * * 1")
+    expect(page.locator("#set-excludes")).to_have_value(re.compile(r"lost\+found"))
+    page.locator("#set-cron").fill("0 4 * * *")
+    page.locator("#set-unhealthy").fill("26")
+    page.locator("#set-extra").fill("--bwlimit=20m\n--info=progress2")
+    page.locator("#set-aliases").fill("tank = disk-0")
+    page.locator("#set-dark").uncheck()
+    page.locator("#settings-save").click()
+
+    expect(page.locator("#toast")).to_have_text("Settings saved. It counts from the next run.")
+    config = load_config(paths, EnvSettings())
+    assert config.schedule.cron == "0 4 * * *"
+    assert config.schedule.unhealthy_after_hours == 26
+    assert config.rsync.extra_options == ["--bwlimit=20m", "--info=progress2"]
+    assert config.truenas.pool_aliases == {"tank": "disk-0"}
+    assert config.ui.dark_theme is False
+    assert [f.name for f in config.folders] == ["docs", "photos"], "the folders were not touched"
+    assert (paths.config_dir / "config.yaml.bak").read_text() == by_hand
+    # The form holds what the file holds now
+    expect(page.locator("#set-cron")).to_have_value("0 4 * * *")
+    page.reload()
+    expect(page.locator("#set-cron")).to_have_value("0 4 * * *")
+    expect(page.locator("#next-run")).to_have_attribute("title", "cron: 0 4 * * *")
+
+
+def test_a_save_that_would_be_refused_lists_the_problems_and_writes_nothing(
+    page: Page, editing_server: str, paths: ConfigPaths
+) -> None:
+    by_hand = paths.config_file.read_text()
+    log_in(page, editing_server)
+    page.locator("#settings-card summary").click()
+    expect(page.locator("#set-cron")).to_have_value("30 2 * * 1")
+
+    page.locator("#set-cron").fill("whenever")
+    page.locator("#set-keep").fill("0")
+    page.locator("#set-aliases").fill("tank")  # no "=", so no name to show the pool as
+    page.locator("#settings-save").click()
+
+    problems = page.locator("#settings-problems li")
+    expect(problems).to_have_count(3)
+    expect(problems.first).to_have_text(
+        "schedule.cron: is not a valid cron expression (got 'whenever')"
+    )
+    expect(problems.filter(has_text="truenas.pool_aliases.tank:")).to_have_count(1)
+    expect(problems.filter(has_text="history.keep_days:")).to_have_count(1)
+    assert paths.config_file.read_text() == by_hand
+    assert not (paths.config_dir / "config.yaml.bak").exists()
+    # What was typed is still there to be corrected
+    expect(page.locator("#set-cron")).to_have_value("whenever")
+
+
+def test_a_folder_is_added_changed_and_removed_from_the_folders_card(
+    page: Page, editing_server: str, paths: ConfigPaths, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    music = tmp_path_factory.mktemp("music")
+    log_in(page, editing_server)
+    page.locator("#folders-card summary").click()
+    rows = page.locator("#folders tbody tr")
+    expect(rows).to_have_count(2)
+
+    page.locator("#folder-add").click()
+    expect(page.locator("#folder-dialog")).to_be_visible()
+    expect(page.locator("#folders-card")).to_have_attribute("open", "")
+    page.locator("#fol-source").fill(str(music))
+    page.locator("#fol-destination").fill("/mnt/backup/music")
+    page.locator("#fol-name").fill("music")
+    page.locator("#folder-save").click()
+
+    expect(page.locator("#folder-dialog")).to_be_hidden()
+    expect(page.locator("#toast")).to_have_text("Folder saved. It counts from the next run.")
+    expect(rows).to_have_count(3)
+    row = rows.filter(has_text="music")
+    expect(row).to_contain_text("/mnt/backup/music")
+
+    row.get_by_role("button", name="Edit").click()
+    expect(page.locator("#folder-dialog-title")).to_have_text("Folder music")
+    expect(page.locator("#fol-source")).to_have_value(str(music))
+    page.locator("#fol-mirror").check()
+    page.locator("#fol-excludes").fill("*.part\ncache/")
+    page.locator("#folder-save").click()
+    expect(row.locator(".badge", has_text="mirror")).to_be_visible()
+    saved = load_config(paths, EnvSettings()).folders[2]
+    assert (saved.name, saved.mirror, saved.excludes) == ("music", True, ["*.part", "cache/"])
+
+    # Removing says first what it does and what it leaves alone
+    asked: list[str] = []
+
+    def answer(dialog: Dialog) -> None:
+        asked.append(dialog.message)
+        dialog.accept()
+
+    page.once("dialog", answer)
+    row.get_by_role("button", name="Remove").click()
+    expect(rows).to_have_count(2)
+    assert 'Remove the entry "music" from config.yaml?' in asked[0]
+    assert "The copy on the destination stays as it is; nothing is deleted there." in asked[0]
+    assert [f.name for f in load_config(paths, EnvSettings()).folders] == ["docs", "photos"]
+
+
+def test_a_folder_that_would_be_refused_stays_in_its_dialog_with_the_reason(
+    page: Page, editing_server: str, paths: ConfigPaths
+) -> None:
+    by_hand = paths.config_file.read_text()
+    log_in(page, editing_server)
+    page.locator("#folders-card summary").click()
+    page.locator("#folders tbody tr").filter(has_text="docs").get_by_role(
+        "button", name="Edit"
+    ).click()
+
+    page.locator("#fol-mirror").check()
+    page.locator("#fol-allow-delete").uncheck()
+    page.locator("#fol-extra").fill("--delete")
+    page.locator("#folder-save").click()
+
+    problems = page.locator("#folder-problems li")
+    expect(problems.first).to_contain_text("'--delete' is decided per run and cannot be set here")
+    expect(page.locator("#folder-dialog")).to_be_visible()
+    assert paths.config_file.read_text() == by_hand
+    page.locator("#folder-cancel").click()
+    expect(page.locator("#folder-dialog")).to_be_hidden()
+
+
+def test_a_removal_that_is_not_confirmed_removes_nothing(
+    page: Page, editing_server: str, paths: ConfigPaths
+) -> None:
+    by_hand = paths.config_file.read_text()
+    log_in(page, editing_server)
+    page.locator("#folders-card summary").click()
+
+    page.once("dialog", lambda dialog: dialog.dismiss())
+    page.locator("#folders tbody tr").filter(has_text="photos").get_by_role(
+        "button", name="Remove"
+    ).click()
+    page.wait_for_timeout(300)
+
+    expect(page.locator("#folders tbody tr")).to_have_count(2)
+    assert paths.config_file.read_text() == by_hand
+
+
+def test_the_environments_side_is_shown_and_has_no_field(page: Page, editing_server: str) -> None:
+    log_in(page, editing_server)
+    page.locator("#settings-card summary").click()
+
+    environment = page.locator("#settings-environment")
+    expect(environment).to_contain_text("REMOTE_HOST")
+    expect(environment).to_contain_text("nas.example")
+    expect(environment).to_contain_text("ALLOW_DELETE")
+    expect(environment).to_contain_text("**********")
+    expect(environment).not_to_contain_text("hunter2")
+    expect(page.locator("#settings-card [data-key^='remote']")).to_have_count(0)
+    expect(page.locator("#settings-environment input")).to_have_count(0)
+
+
+def test_a_file_changed_over_ssh_is_not_written_over(
+    page: Page, editing_server: str, paths: ConfigPaths
+) -> None:
+    log_in(page, editing_server)
+    page.locator("#settings-card summary").click()
+    expect(page.locator("#set-cron")).to_have_value("30 2 * * 1")
+
+    # Somebody edits the file by hand while the form is open
+    over_ssh = paths.config_file.read_text() + "schedule: {cron: '0 5 * * *'}\n"
+    paths.config_file.write_text(over_ssh)
+    page.locator("#set-name").fill("server-a")
+    page.locator("#settings-save").click()
+
+    expect(page.locator("#settings-problems")).to_contain_text(
+        "config.yaml changed since this was loaded, so nothing was saved."
+    )
+    assert paths.config_file.read_text() == over_ssh
+    # What was typed is kept; a field nobody touched now shows the file as it is
+    expect(page.locator("#set-name")).to_have_value("server-a")
+    expect(page.locator("#set-cron")).to_have_value("0 5 * * *")
+
+    page.locator("#settings-save").click()
+
+    expect(page.locator("#toast")).to_have_text("Settings saved. It counts from the next run.")
+    expect(page.locator("#settings-problems")).to_be_hidden()
+    config = load_config(paths, EnvSettings())
+    assert config.notify.name == "server-a"
+    assert config.schedule.cron == "0 5 * * *", "the edit made by hand was not put back"
+
+
+def test_without_the_switch_the_page_offers_nothing_to_edit(page: Page, server: str) -> None:
+    page.goto(server)
+    expect(page.locator("#state")).to_have_text("No run yet")
+    expect(page.locator("#settings-card")).to_have_count(0)
+    expect(page.locator("#folder-add")).to_have_count(0)
+    page.locator("#folders-card summary").click()
+    row = page.locator("#folders tbody tr").first
+    expect(row.get_by_role("button", name="Edit")).to_have_count(0)
+    expect(row.get_by_role("button", name="Remove")).to_have_count(0)
+
+
+def test_a_save_writes_only_the_fields_that_were_touched(
+    page: Page, editing_server: str, paths: ConfigPaths
+) -> None:
+    log_in(page, editing_server)
+    page.locator("#settings-card summary").click()
+    expect(page.locator("#set-cron")).to_have_value("30 2 * * 1")
+
+    # A folder is added while the general settings hold a change that is not saved yet
+    page.locator("#set-name").fill("server-a")
+    page.locator("#folders-card summary").click()
+    page.locator("#folders tbody tr").filter(has_text="photos").get_by_role(
+        "button", name="Edit"
+    ).click()
+    page.locator("#fol-excludes").fill("*.raw")
+    page.locator("#folder-save").click()
+    expect(page.locator("#folder-dialog")).to_be_hidden()
+
+    config = load_config(paths, EnvSettings())
+    assert config.folders[1].excludes == ["*.raw"]
+    assert config.notify.name == "remotebackups", "the folder's save took nothing from the form"
+    expect(page.locator("#set-name")).to_have_value("server-a")
+
+    page.locator("#settings-save").click()
+    expect(page.locator("#toast")).to_have_text("Settings saved. It counts from the next run.")
+    config = load_config(paths, EnvSettings())
+    assert (config.notify.name, config.folders[1].excludes) == ("server-a", ["*.raw"])
+
+
+def test_a_folder_changed_by_hand_while_its_dialog_is_open_keeps_both_changes(
+    page: Page, editing_server: str, paths: ConfigPaths
+) -> None:
+    log_in(page, editing_server)
+    page.locator("#folders-card summary").click()
+    page.locator("#folders tbody tr").filter(has_text="docs").get_by_role(
+        "button", name="Edit"
+    ).click()
+    expect(page.locator("#fol-destination")).to_have_value("/mnt/backup/docs")
+
+    by_hand = paths.config_file.read_text().replace(
+        "destination: /mnt/backup/docs\n",
+        "destination: /mnt/backup/docs\n    excludes: ['*.tmp']\n",
+    )
+    assert by_hand != paths.config_file.read_text()
+    paths.config_file.write_text(by_hand)
+    page.locator("#fol-mirror").check()
+    page.locator("#folder-save").click()
+
+    expect(page.locator("#folder-problems")).to_contain_text("nothing was saved")
+    assert paths.config_file.read_text() == by_hand
+    expect(page.locator("#fol-excludes")).to_have_value("*.tmp")
+    expect(page.locator("#fol-mirror")).to_be_checked()
+
+    page.locator("#folder-save").click()
+
+    expect(page.locator("#folder-dialog")).to_be_hidden()
+    docs = load_config(paths, EnvSettings()).folders[0]
+    assert (docs.mirror, docs.excludes) == (True, ["*.tmp"])
+
+
+def test_a_folder_removed_by_hand_while_its_dialog_is_open_is_not_brought_back(
+    page: Page, editing_server: str, paths: ConfigPaths
+) -> None:
+    log_in(page, editing_server)
+    page.locator("#folders-card summary").click()
+    page.locator("#folders tbody tr").filter(has_text="docs").get_by_role(
+        "button", name="Edit"
+    ).click()
+    expect(page.locator("#fol-destination")).to_have_value("/mnt/backup/docs")
+
+    photos = load_config(paths, EnvSettings()).folders[1]
+    by_hand = f"folders:\n  - source: {photos.source}\n    destination: /mnt/backup/photos\n"
+    paths.config_file.write_text(by_hand)
+    page.locator("#fol-mirror").check()
+    page.locator("#folder-save").click()
+
+    expect(page.locator("#folder-dialog")).to_be_hidden()
+    expect(page.locator("#toast")).to_have_text(
+        "Folder docs is no longer in config.yaml, so nothing was saved"
+    )
+    assert paths.config_file.read_text() == by_hand
+    expect(page.locator("#folders tbody tr")).to_have_count(1)
+
+
+def test_while_the_file_is_invalid_the_form_is_greyed_and_says_why(
+    page: Page, editing_server: str, paths: ConfigPaths
+) -> None:
+    valid = paths.config_file.read_text()
+    broken = valid + "schedule: {cron: whenever}\n"
+    paths.config_file.write_text(broken)
+    log_in_to(page, editing_server)
+    page.locator("#settings-card summary").click()
+
+    problems = page.locator("#settings-problems li")
+    expect(problems.first).to_contain_text("schedule.cron: is not a valid cron expression")
+    expect(problems.last).to_contain_text("nothing can be changed from here")
+    expect(page.locator("#settings-save")).to_be_disabled()
+    expect(page.locator("#set-cron")).to_be_disabled()
+    page.locator("#folder-add").click()
+    # The answer to the click, awaited before the file is mended below
+    expect(page.locator("#toast")).to_contain_text("schedule.cron: is not a valid cron expression")
+    expect(page.locator("#folder-dialog")).to_be_hidden()
+    assert paths.config_file.read_text() == broken
+
+    # Mended by hand: the card reads the file again when it is opened
+    paths.config_file.write_text(valid)
+    page.locator("#settings-card summary h2").click()
+    page.locator("#settings-card summary h2").click()
+    expect(page.locator("#set-cron")).to_be_enabled()
+    expect(page.locator("#set-cron")).to_have_value("30 2 * * 1")
+    expect(page.locator("#settings-problems")).to_be_hidden()
+
+
+@pytest.mark.parametrize("width", [320, 360, 400])
+def test_on_a_narrow_phone_the_settings_and_the_folder_dialog_fit_the_screen(
+    page: Page, editing_server: str, width: int
+) -> None:
+    page.set_viewport_size({"width": width, "height": 800})
+    log_in(page, editing_server)
+    page.locator("#settings-card summary h2").click()
+    expect(page.locator("#set-cron")).to_have_value("30 2 * * 1")
+
+    def overflow(selector: str) -> int:
+        """How many pixels the widest thing inside stands out to the right of the screen."""
+        return int(
+            page.evaluate(
+                """(selector) => Math.round(Math.max(...[...document.querySelectorAll(selector)]
+                    .map((el) => el.getBoundingClientRect().right)) - window.innerWidth)""",
+                selector,
+            )
+        )
+
+    assert overflow("#settings-card, #settings-card *") <= 0
+    page.locator("#folder-add").click()
+    expect(page.locator("#folder-dialog")).to_be_visible()
+    assert overflow("#folder-dialog, #folder-dialog *") <= 0

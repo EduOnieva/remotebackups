@@ -79,6 +79,14 @@ login page:
 - **Choosing it:** 16 characters or more, for example `openssl rand -hex 24`, passed as
   `FILE__WEB_TOKEN` so it is not in `docker inspect`. Changing it logs every browser out.
 
+With `WEB_EDIT_CONFIG=true` the page can also change `config.yaml` ([[Configuration]]), and
+then a login is worth more: whoever holds it can point a folder entry at any path the
+container can read, and with `mirror: true` can replace what a destination folder holds.
+Three things keep that inside bounds. It is off unless switched on, and refused without a
+login. The destination, its keys and the webhook live in the environment, which the page
+cannot change, so nothing can be sent elsewhere. And `ALLOW_DELETE=false`, also in the
+environment, locks the instance against every deletion, whatever the file says.
+
 ## Signing in with an OpenID Connect provider
 
 With a provider such as Authentik set, a person who opens the page is sent to the provider,

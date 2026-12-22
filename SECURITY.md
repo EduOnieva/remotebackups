@@ -2,7 +2,9 @@
 
 remotebackups holds an SSH private key and starts rsync with it. Its web UI keeps no accounts
 of its own: it is open, or locked with one shared token (`WEB_TOKEN`), with a sign-in at your
-own OpenID Connect provider, or both. The README says where to keep the
+own OpenID Connect provider, or both. With `WEB_EDIT_CONFIG=true` a person behind such a
+lock can also change what is copied, though not where to: the destination and its keys are
+in the environment. The README says where to keep the
 UI (your tailnet, your LAN or behind your proxy's authentication); a report that assumes the
 UI is on the open internet is still welcome.
 

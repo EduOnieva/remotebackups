@@ -1,5 +1,6 @@
 """Build the FastAPI application around a `Services` bundle."""
 
+import asyncio
 import secrets
 import time
 from collections.abc import Callable
@@ -12,7 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
 from remotebackups.config import ConfigError
-from remotebackups.web import api, auth, health, oidc, pages
+from remotebackups.web import api, auth, health, oidc, pages, settings
 from remotebackups.web.auth import SIGN_IN_COOKIE, AccessGuard
 from remotebackups.web.oidc import SignInSettings, build_client
 from remotebackups.web.services import Services
@@ -44,6 +45,7 @@ def create_app(
     app.state.web_token = web_token
     app.state.sign_in = sign_in
     app.state.now = now
+    app.state.settings_lock = asyncio.Lock()
     if web_token is not None or sign_in is not None:
         app.add_middleware(
             AccessGuard,
@@ -70,6 +72,7 @@ def create_app(
     app.include_router(auth.router)
     app.include_router(oidc.router)
     app.include_router(api.router)
+    app.include_router(settings.router)
     app.include_router(pages.router)
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
     return app

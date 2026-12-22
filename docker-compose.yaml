@@ -49,6 +49,7 @@ services:
       # - WEB_PUBLIC_URL=https://backups.example.net
       # - FILE__WEB_TOKEN=/run/secrets/web_token            # the way in when the provider is down
       # - FILE__WEB_READ_TOKEN=/run/secrets/web_read_token
+      # - WEB_EDIT_CONFIG=true            # the page may change config.yaml; only behind a login
     logging:
       driver: json-file
       options:

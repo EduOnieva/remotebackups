@@ -100,6 +100,8 @@ class StatusResponse(BaseModel):
     notify: bool
     # False: the instance is locked against deleting (ALLOW_DELETE), and the page has no toggle
     allow_delete: bool
+    # WEB_EDIT_CONFIG is on: the page offers to change config.yaml
+    edit_config: bool
     dark_theme: bool
     locale: str | None
     clock: str

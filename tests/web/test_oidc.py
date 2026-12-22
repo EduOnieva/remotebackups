@@ -9,6 +9,9 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
 
+from remotebackups.config import EnvSettings, load_config
+from remotebackups.config.editor import SettingsEditor
+from remotebackups.paths import ConfigPaths
 from remotebackups.web import create_app
 from remotebackups.web.auth import SIGN_IN_COOKIE
 from remotebackups.web.oidc import SignInSettings
@@ -374,3 +377,34 @@ async def test_the_read_token_works_with_web_token_alone(harness: Harness) -> No
         assert (await http.get("/api/runs", headers=card)).status_code == 403
         assert (await http.get("/")).headers["location"] == "/login"
         assert (await http.get("/login/oidc")).status_code == 404
+
+
+async def test_a_person_signed_in_changes_the_settings_and_the_log_names_them(
+    make_app: Callable[..., FastAPI],
+    harness: Harness,
+    provider: FakeProvider,
+    paths: ConfigPaths,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setenv("REMOTE_HOST", "nas.example")
+    monkeypatch.setenv("REMOTE_USER", "backup")
+    paths.config_file.write_text(
+        "folders:\n  - source: /data/docs\n    destination: /mnt/backup/docs\n"
+    )
+    harness.settings = SettingsEditor(paths, EnvSettings())
+    async with browser(make_app()) as http:
+        assert (await http.get("/api/settings")).status_code == 401, "nobody is signed in yet"
+        await sign_in(http, provider)
+        loaded = (await http.get("/api/settings")).json()
+        loaded["values"]["ui"]["clock"] = "12h"
+        with caplog.at_level(logging.INFO, logger="remotebackups.web.settings"):
+            saved = await http.put(
+                "/api/settings",
+                headers=JSON,
+                json={"base": loaded["base"], "values": loaded["values"]},
+            )
+
+    assert saved.status_code == 200, saved.text
+    assert load_config(paths, EnvSettings()).ui.clock == "12h"
+    assert "Settings saved: user=alex via=provider changed=ui.clock" in caplog.text

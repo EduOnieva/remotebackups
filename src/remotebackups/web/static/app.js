@@ -39,6 +39,9 @@ let instanceDeletes = true;
 // The --delete and --dry-run toggles beside Run: they apply to the next run and are consumed
 // by it, so a --delete never lingers for the run after
 const runFlags = { delete: false, dry_run: false };
+// More buttons for a folder's row; settings.js adds Edit and Remove when the page may change
+// config.yaml. Each is called with the folder and the cell that holds the row's buttons
+const folderRowExtras = [];
 
 async function api(path, options = {}) {
   const answer = await request(path, options);
@@ -57,6 +60,8 @@ async function request(path, options = {}) {
     // A proxy in front answers a stopped container with its own HTML page; only the app's
     // JSON errors carry a message worth showing
     const error = new Error(json && body?.detail ? body.detail : `${response.status} ${response.statusText}`);
+    error.status = response.status;
+    error.body = json ? body : null;
     // A broken config.yaml: the banner says it once, instead of a toast from every card
     error.configInvalid = response.status === 503 && error.message.startsWith(CONFIG_INVALID);
     if (error.configInvalid) showConfigError(error.message);
@@ -455,6 +460,7 @@ function renderFolders() {
       pause.onclick = () => setPaused(f.name, !f.paused);
       actions.appendChild(pause);
     }
+    for (const extra of folderRowExtras) extra(f, actions);
     const chips = cell("", "chips mid");
     // On a phone the paths give way to the switch; they stay one long-press away
     const name = cell(f.name);

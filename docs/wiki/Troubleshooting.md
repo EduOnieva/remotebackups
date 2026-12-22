@@ -262,6 +262,32 @@ with Authentik it comes with the `profile` scope.
 **Everyone is signed out after a restart**
 Expected without `WEB_SESSION_SECRET`; see [[Networking]].
 
+## Changing the settings from the page
+
+**`environment: WEB_EDIT_CONFIG needs a login: set WEB_TOKEN or the sign-in first`** (exit 2)
+The page may not change `config.yaml` for whoever reaches it. Set `WEB_TOKEN`, or the four
+variables of the sign-in, or take `WEB_EDIT_CONFIG` out.
+
+**`the settings were not saved: ...`** (422)
+The file the save would write is one the start would refuse. Each line names its key, as at
+start; `config.yaml` is as it was. Correct the field and save again.
+
+**`config.yaml changed since this was loaded, so nothing was saved`** (409)
+Somebody changed the file while the form was open, by hand or from another browser. The page
+has read the file again: the fields you had changed are kept as you typed them, and all the
+others now show the file as it is. Look at them and save again. A save writes only the
+fields you touched, so what the other person changed stays.
+
+**`config.yaml was not written: cannot write ... (Permission denied)`** (500)
+The folder mounted at `/config` does not belong to root, so root in the container, which has
+no capability to write another user's files, cannot write into it. The line of the start
+that fixes it is in [[Installation]]: `sudo chown root: config`.
+
+**My comments in `config.yaml` are gone**
+A save from the page rewrites the file. The file as it was before the last save is beside
+it, `config.yaml.bak`; before the first save from the page, that is your own file with its
+comments. Copy it somewhere if you want to keep it: the next save replaces it.
+
 ## Health
 
 **The container is unhealthy; `/healthz` says `the copies have stopped: the last good run started ...`**

@@ -43,12 +43,14 @@ src/remotebackups/
   scheduler.py  the cron loop
   clock.py      time as a dependency
   notify.py     the webhook messages (NOTIFY_URL): which runs and checks deserve one
-  config/       schema.py (pydantic models), env.py (variables, FILE__), loader.py, paused.py
+  config/       schema.py (pydantic models), env.py (variables, FILE__), loader.py (the file
+                plus the environment's own settings), editor.py (a save from the page), paused.py
   sync/         engine.py (one run at a time), command.py (the rsync command), executor.py,
                 ssh.py (key, ssh config, probe), history.py, log.py, stats.py, exit_codes.py
   truenas/      the status card for a TrueNAS destination
-  web/          app.py, api.py, auth.py (the tokens and the guard), oidc.py (the sign-in), health.py, pages.py, sse.py,
-                static/ (app.js, login.js), templates/ (index.html, login.html)
+  web/          app.py, api.py, auth.py (the tokens and the guard), oidc.py (the sign-in),
+                settings.py (the settings API), health.py, pages.py, sse.py,
+                static/ (app.js, settings.js, login.js), templates/ (index.html, login.html)
 tests/
   unit/         one module per source module; fake rsync, ssh, ssh-keygen and sshpass in tests/fakes/bin
   web/          every endpoint through httpx against the ASGI app
@@ -64,7 +66,7 @@ docs/wiki/      the guides (pushed to the GitHub wiki by hand)
 1. **Everything with a side effect is behind a small interface:** time, processes, the network. Unit tests use the fakes and never start a real `ssh` or `rsync`. The integration stack is the only place where a real one runs.
 2. **Only one run at a time.** A second start is refused.
 3. **Scheduled runs never delete, except in a folder with `mirror: true`.** There every run passes `--delete`. Anywhere else `--delete` is a toggle of a run started by hand, and only for folders with `allow_delete: true`.
-4. **The web page keeps no accounts of its own.** It is meant for a tailnet, a LAN or a proxy. Three optional locks (web/auth.py): `WEB_TOKEN`, the sign-in with an OpenID Connect provider (web/oidc.py), and `WEB_READ_TOKEN`, which reads `/api/status` and `/api/pool_status` only. None is a reason to put the page on the open internet. Do not add anything that assumes it is on the open internet, and do not weaken the same-origin guard of the calls that change something, nor the checks of the three locks. The checks of a sign-in (state, nonce, PKCE, the ID token) stay in Authlib, never in our own code.
+4. **The web page keeps no accounts of its own.** It is meant for a tailnet, a LAN or a proxy. Three optional locks (web/auth.py): `WEB_TOKEN`, the sign-in with an OpenID Connect provider (web/oidc.py), and `WEB_READ_TOKEN`, which reads `/api/status` and `/api/pool_status` only. None is a reason to put the page on the open internet. Do not add anything that assumes it is on the open internet, and do not weaken the same-origin guard of the calls that change something, nor the checks of the three locks. The checks of a sign-in (state, nonce, PKCE, the ID token) stay in Authlib, never in our own code. With `WEB_EDIT_CONFIG=true` the page may change `config.yaml` (config/editor.py, web/settings.py): only behind `WEB_TOKEN` or the sign-in, never with the read-only token, never a key of the environment, and every save through `config_from_text`, the one check of the file.
 5. **Secrets** come from the environment or from `FILE__<VAR>`. Never in `config.yaml`, never on a command line, never in a log line. The private key is copied into the runtime folder and never into `/config`.
 6. **The destination is never trusted to be up.** The probe is never fatal, and a destination that does not answer right now is not a health failure. What is one: a scheduled copy that did not end well in time (`schedule.unhealthy_after_hours`; the rule is `copies_stopped` in scheduler.py).
 7. **The page is plain JavaScript,** without a framework and without a build step. Keep it so.

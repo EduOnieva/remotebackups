@@ -106,7 +106,10 @@
     </details>
 
     <details class="card" id="folders-card">
-      <summary class="card-head"><h2>Folders</h2></summary>
+      <summary class="card-head">
+        <h2>Folders</h2>
+        {% if edit_config %}<button id="folder-add" class="ghost small" title="Add a folder entry to config.yaml">Add folder</button>{% endif %}
+      </summary>
       <p id="folders-notice" class="small warn-text" hidden></p>
       <p id="folders-locked" class="small muted" hidden>This instance never deletes: ALLOW_DELETE is false in its environment, so no run passes --delete.</p>
       <div class="table-wrap">
@@ -116,10 +119,105 @@
         </table>
       </div>
     </details>
+    {% if edit_config %}
+    <details class="card" id="settings-card">
+      <summary class="card-head"><h2>Settings</h2></summary>
+      <p class="small muted">These are the keys of config.yaml. A save rewrites the file, without the comments a person wrote into it, and keeps the file before it as config.yaml.bak. A run that is going keeps its settings: a save counts from the next run.</p>
+      <form id="settings-form" class="settings" autocomplete="off" novalidate>
+        <fieldset>
+          <legend>Schedule</legend>
+          <label for="set-cron">Cron expression</label>
+          <input id="set-cron" data-key="schedule.cron" data-kind="text-or-null" placeholder="empty: no scheduled runs">
+          <label for="set-timeout">Seconds without data before a scheduled run gives up on a folder</label>
+          <input id="set-timeout" data-key="schedule.rsync_timeout" data-kind="int" type="number" min="0">
+          <label for="set-unhealthy">Hours after which the container is unhealthy</label>
+          <input id="set-unhealthy" data-key="schedule.unhealthy_after_hours" data-kind="int-or-null" type="number" min="0" placeholder="empty: follows the schedule">
+        </fieldset>
+        <fieldset>
+          <legend>rsync</legend>
+          <label for="set-ownership">Owners and groups</label>
+          <select id="set-ownership" data-key="rsync.ownership" data-kind="text">
+            <option value="off">off</option><option value="preserve">preserve</option><option value="fake-super">fake-super</option>
+          </select>
+          <label for="set-options">Options, one a line</label>
+          <textarea id="set-options" data-key="rsync.options" data-kind="list" rows="4"></textarea>
+          <label for="set-extra">Extra options for every folder, one a line</label>
+          <textarea id="set-extra" data-key="rsync.extra_options" data-kind="list" rows="2"></textarea>
+          <label for="set-excludes">Excludes, one a line</label>
+          <textarea id="set-excludes" data-key="rsync.excludes" data-kind="list" rows="4"></textarea>
+        </fieldset>
+        <fieldset>
+          <legend>TrueNAS card</legend>
+          <label for="set-aliases">Pool names, one <code>pool = shown as</code> a line</label>
+          <textarea id="set-aliases" data-key="truenas.pool_aliases" data-kind="map" rows="2"></textarea>
+          <label for="set-cache">Seconds an answer of the NAS is reused</label>
+          <input id="set-cache" data-key="truenas.cache_seconds" data-kind="int" type="number" min="0">
+        </fieldset>
+        <fieldset>
+          <legend>Messages</legend>
+          <label for="set-name">This instance's name in the messages</label>
+          <input id="set-name" data-key="notify.name" data-kind="text">
+          <label for="set-unreachable">Failed login checks in a row before a message</label>
+          <input id="set-unreachable" data-key="notify.unreachable_after" data-kind="int" type="number" min="1">
+        </fieldset>
+        <fieldset>
+          <legend>Page</legend>
+          <label class="choice"><input id="set-dark" data-key="ui.dark_theme" data-kind="bool" type="checkbox"> Dark theme</label>
+          <label for="set-locale">Date format, a tag such as es-ES</label>
+          <input id="set-locale" data-key="ui.locale" data-kind="text-or-null" placeholder="empty: the browser's">
+          <label for="set-clock">Clock</label>
+          <select id="set-clock" data-key="ui.clock" data-kind="text"><option value="24h">24h</option><option value="12h">12h</option></select>
+        </fieldset>
+        <fieldset>
+          <legend>History</legend>
+          <label for="set-keep">Days a run is kept</label>
+          <input id="set-keep" data-key="history.keep_days" data-kind="int" type="number" min="1">
+          <label for="set-logcap">Bytes of rsync output kept per run</label>
+          <input id="set-logcap" data-key="history.max_log_bytes" data-kind="int" type="number" min="1048576">
+        </fieldset>
+        <div class="settings-actions">
+          <button id="settings-save" class="primary" type="submit">Save settings</button>
+        </div>
+        <ul id="settings-problems" class="problems bad small" role="alert" hidden></ul>
+      </form>
+      <h3>Set in the environment</h3>
+      <p class="small muted">The destination, the TrueNAS connection, the webhook and the lock on deleting live in the compose file. They are shown here and cannot be changed here.</p>
+      <dl id="settings-environment" class="small"></dl>
+    </details>
+
+    <dialog id="folder-dialog">
+      <form id="folder-form" class="settings" method="dialog" autocomplete="off" novalidate>
+        <h2 id="folder-dialog-title">Folder</h2>
+        <label for="fol-source">Source, the path inside the container</label>
+        <input id="fol-source" data-key="source" data-kind="text" placeholder="/data/documents">
+        <label for="fol-destination">Destination, the path on the remote host</label>
+        <input id="fol-destination" data-key="destination" data-kind="text" placeholder="/mnt/backup/documents">
+        <label for="fol-name">Name</label>
+        <input id="fol-name" data-key="name" data-kind="text" placeholder="empty: the last part of the source">
+        <label for="fol-excludes">Excludes of this folder, one a line</label>
+        <textarea id="fol-excludes" data-key="excludes" data-kind="list" rows="2"></textarea>
+        <label for="fol-extra">Extra options of this folder, one a line</label>
+        <textarea id="fol-extra" data-key="extra_options" data-kind="list" rows="2"></textarea>
+        <label for="fol-ownership">Owners and groups</label>
+        <select id="fol-ownership" data-key="ownership" data-kind="text-or-null">
+          <option value="">as the rsync setting says</option><option value="off">off</option><option value="preserve">preserve</option><option value="fake-super">fake-super</option>
+        </select>
+        <label class="choice"><input id="fol-enabled" data-key="enabled" data-kind="bool" type="checkbox"> Enabled: runs copy this folder</label>
+        <label class="choice"><input id="fol-allow-delete" data-key="allow_delete" data-kind="bool" type="checkbox"> The --delete toggle may delete here</label>
+        <label class="choice"><input id="fol-mirror" data-key="mirror" data-kind="bool" type="checkbox"> Mirror: every run deletes here what is gone from the source</label>
+        <ul id="folder-problems" class="problems bad small" role="alert" hidden></ul>
+        <div class="settings-actions">
+          <button id="folder-save" class="primary" type="submit">Save folder</button>
+          <button id="folder-cancel" class="ghost" type="button">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    {% endif %}
   </main>
 
   <div id="toast" hidden></div>
   <script src="/static/app.js"></script>
+  {% if edit_config %}<script src="/static/settings.js"></script>{% endif %}
   {% if custom_js %}<script src="/custom.js"></script>{% endif %}
 </body>
 </html>

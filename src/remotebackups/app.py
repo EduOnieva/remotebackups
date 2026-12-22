@@ -15,6 +15,7 @@ import uvicorn
 from remotebackups import __version__
 from remotebackups.clock import Clock, SystemClock
 from remotebackups.config import Config, ConfigError, EnvSettings, load_config
+from remotebackups.config.editor import SettingsEditor
 from remotebackups.config.loader import ensure_config_files
 from remotebackups.config.paused import Pauses
 from remotebackups.notify import Notifier
@@ -205,6 +206,11 @@ class Application:
             config_dir=self.paths.config_dir,
             version=__version__,
             started_at=self.started_at,
+            settings=(
+                SettingsEditor(self.paths, self.env, self.clock.now)
+                if self.env.web_edit_config
+                else None
+            ),
         )
 
     async def _start_web(self) -> None:

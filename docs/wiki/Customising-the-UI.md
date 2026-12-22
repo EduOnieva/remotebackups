@@ -37,7 +37,8 @@ The theme itself is `ui.dark_theme` in the configuration; `html` carries
 ## Layout
 
 The Status, TrueNAS, Runs and Folders cards have ids: `status-card`, `truenas-card`,
-`runs-card`, `folders-card`. The Remote card and the log's card have none (target them with
+`runs-card`, `folders-card`; the Settings card, there only with `WEB_EDIT_CONFIG=true`, is
+`settings-card`. The Remote card and the log's card have none (target them with
 `.cards > .card:nth-child(2)` and `main > section.card`), and the log panel itself is
 `#log`. Hide the TrueNAS card and give the log more room:
 

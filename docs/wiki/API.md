@@ -37,6 +37,8 @@ curl -X POST -H 'Content-Type: application/json' http://remotebackups:8080/api/r
 | `GET /api/runs/{id}/log/download` | The whole log file as a download; 404 when the run has no log |
 | `GET /api/runs/{id}/log/stream` | The log as Server-Sent Events from byte `start`, live while the run is going |
 | `DELETE /api/runs` | Delete all history. 204, or 409 while a run is active |
+| `GET /api/settings` | With `WEB_EDIT_CONFIG=true`: `{"base", "values", "environment"}`. `values` holds every key of `config.yaml` with defaults filled in, `environment` the other home with secrets masked, `base` a fingerprint of the file. 404 with the switch off, 403 for the read-only token, 503 while the file is invalid |
+| `PUT /api/settings` | Body `{"base": "...", "values": {...}}`: write `values` as the new `config.yaml`. Answers like the `GET`. 409 when the file changed since `base` was read, 422 with `"problems"` (the lines of the start) when the result would be refused, 500 with the reason when the file cannot be written; nothing is written in any of them |
 | `GET /api/config` | The effective configuration, secrets masked: the keys of `config.yaml`, and `remote`, the TrueNAS connection and `notify.url` as the environment gives them |
 | `GET /api/truenas` | Pools (usage, health, scrub) and alerts as the TrueNAS card shows them, below |
 | `GET /api/pool_status` | The v1 shape for dashboards, below |
@@ -74,6 +76,7 @@ which answers 400 with the same text; `/healthz`, the run history and the logs k
   "truenas_enabled": true,
   "notify": true,
   "allow_delete": true,
+  "edit_config": false,
   "dark_theme": true, "locale": "en-GB", "clock": "24h",
   "version": "2.11", "started_at": "2026-11-01T11:38:02Z",
   "signed_in": {"name": "alex", "via": "provider"}
@@ -83,6 +86,8 @@ which answers 400 with the same text; `/healthz`, the run history and the logs k
 `allow_delete` is false when the instance is locked against deleting with
 `ALLOW_DELETE=false`; `POST /api/runs` with `"delete": true` then answers 400, and
 `allow_delete` of every folder in `GET /api/folders` is false too.
+
+`edit_config` is true when the page may change `config.yaml` (`WEB_EDIT_CONFIG`).
 
 `signed_in` is null when no login is set up. `via` is `provider`, `token` or `read token`;
 `name` is the person's name from the provider and null for a token.

@@ -34,15 +34,16 @@ src/remotebackups/
                   logging to stderr; uvicorn's access log kept to warnings
   paths.py        where files live: /config, the runtime dir, /run/secrets
   config/         schema.py (pydantic models), env.py (variables, FILE__), loader.py (the file plus the
-                  environment's own settings, validated), paused.py,
+                  environment's own settings, validated), editor.py (a save from the page), paused.py,
                   config.example.yaml (the template written on first start)
   sync/           engine.py (one run at a time), command.py (the rsync argv), executor.py (the process,
                   signals), ssh.py (key copy, ssh config, probe), history.py (records on disk),
                   log.py (the per-run log with its cap), stats.py (--stats parsing), exit_codes.py
   truenas/        client.py (the DDP WebSocket call, blocking), service.py (cache, de-duplicated warnings),
                   models.py (pools and alerts as the UI shows them)
-  web/            app.py, api.py, auth.py (the tokens and the guard), oidc.py (the sign-in), health.py, pages.py, sse.py,
-                  schemas.py, services.py (the protocols the web layer needs), static/ (app.js,
+  web/            app.py, api.py, auth.py (the tokens and the guard), oidc.py (the sign-in),
+                  settings.py (the settings API), health.py, pages.py, sse.py, schemas.py,
+                  services.py (the protocols the web layer needs), static/ (app.js, settings.js,
                   login.js, app.css, favicon.svg), templates/ (index.html, login.html)
 tests/
   unit/           one module per source module; fake rsync, ssh, ssh-keygen and sshpass binaries in tests/fakes/bin,
@@ -70,8 +71,9 @@ stack is the only place a real ssh happens.
 - **Page** (`tests/page`, `make test-page`): the real page in headless Chromium through
   Playwright, against the web app with the fake engine, served by uvicorn on a free port.
   The tests click what a person clicks: Run and its confirm dialog, the toggles, Stop, the
-  runs and folders cards, Check now; they check the live log, the toasts, that values from
-  the configuration are shown as text, and the phone layout. Playwright and its pytest
+  runs and folders cards, Check now, the Settings card and the dialog of a folder; they
+  check the live log, the toasts, that values from the configuration are shown as text, the
+  phone layout, and that a save from the page writes the real `config.yaml`. Playwright and its pytest
   plugin are their own dependency group, `page`, installed by default but never into the
   image, which installs no group.
 - **Integration** (`tests/integration`, `make test-integration`): the image under test

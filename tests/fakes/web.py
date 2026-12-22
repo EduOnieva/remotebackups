@@ -24,6 +24,7 @@ from remotebackups.sync import (
 )
 from remotebackups.truenas.service import TrueNASDetails
 from remotebackups.web import Services
+from remotebackups.web.services import SettingsLike
 from tests.fakes.clock import FakeClock
 
 # A WEB_TOKEN for the tests of the lock: long enough for the setting, obviously not real
@@ -127,6 +128,11 @@ class Harness:
     scheduler_alive: bool = True
     # What the scheduler's rule says about stopped copies; None is "all is well"
     copies_stopped: str | None = None
+    # The editor of config.yaml; None is WEB_EDIT_CONFIG off
+    settings: SettingsLike | None = None
+    # Set to read the configuration from the file on every call, as the service does, so
+    # what the editor writes is what the page then shows
+    load: Callable[[], Config] | None = None
     finished: list[RunRecord] = field(default_factory=list)
     # Set to make every read of the configuration fail, as an invalid config.yaml does
     config_error: ConfigError | None = None
@@ -142,7 +148,7 @@ class Harness:
     def read_config(self) -> Config:
         if self.config_error is not None:
             raise self.config_error
-        return self.config
+        return self.load() if self.load is not None else self.config
 
     def finished_run(
         self, outcome: RunOutcome = RunOutcome.COMPLETED, failed: int = 0, warned: int = 0
@@ -193,6 +199,7 @@ def make_services(harness: Harness) -> Services:
         config_dir=harness.paths.config_dir,
         version="2.0.0-test",
         started_at=harness.clock.now(),
+        settings=harness.settings,
     )
 
 

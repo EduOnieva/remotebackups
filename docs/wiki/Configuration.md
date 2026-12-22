@@ -49,6 +49,7 @@ docker exec remotebackups remotebackups print-config --redact  # the file's part
 | `ALLOW_DELETE` | `true` | `false` locks the instance: it never deletes. The page has no `--delete` toggle, `run-once --delete` and a run with `"delete": true` are refused, and a folder with `mirror: true` is refused when the configuration is read |
 | `WEB_TOKEN` | | When set, the page and the API want this token; 16 characters or more. Prefer `FILE__WEB_TOKEN`. See [[Networking]] |
 | `WEB_READ_TOKEN` | | A token for a dashboard card: as a Bearer token it reads `GET /api/status` and `GET /api/pool_status` and nothing else. 16 characters or more, different from `WEB_TOKEN`, and only beside `WEB_TOKEN` or the sign-in. See [[Networking]] |
+| `WEB_EDIT_CONFIG` | `false` | `true`: the page may change `config.yaml`, the general settings and the folder entries. Only behind a login: it needs `WEB_TOKEN` or the sign-in, and the read-only token never edits. A save rewrites the file without its comments and keeps the file before it as `config.yaml.bak` |
 | `OIDC_ISSUER` | | The sign-in provider's issuer address, exactly as its discovery document names it; for Authentik `https://<authentik>/application/o/<application slug>/`, with the slash at the end. Everything else is read from `<issuer>.well-known/openid-configuration`. See [[Networking]] |
 | `OIDC_CLIENT_ID` | | The client id the provider gave this application |
 | `OIDC_CLIENT_SECRET` | | Its client secret; pass it as `FILE__OIDC_CLIENT_SECRET` |
@@ -290,6 +291,48 @@ run uses the value the file has then, so a change needs no restart. A single run
 capped at
 `max_log_bytes`; past the cap rsync lines are counted but not stored, the engine's own lines
 still are, and the run's detail says how many lines were dropped.
+
+## Changing config.yaml from the page
+
+Off unless `WEB_EDIT_CONFIG=true` is set, and only behind a login: without `WEB_TOKEN` or
+the sign-in the container refuses to start with it. Then a person who is signed in, through
+the provider or with the token, can change the file from the page. The read-only token
+never can.
+
+- **What can be changed:** every key of `config.yaml`. The Settings card has the general
+  ones; the Folders card has **Add folder**, and **Edit** and **Remove** on every row.
+- **What cannot:** anything that lives in the environment. The destination, the TrueNAS
+  connection, the webhook's address and `ALLOW_DELETE` are shown in the card, secrets as
+  stars, and have no field. A save that carries one of their keys is refused.
+- **The check is the one of the start.** The new file's text goes through the very function
+  that reads `config.yaml` when the container starts, and a text that would be refused is
+  not written. The page shows the same lines, such as
+  `folders[1].source: source must be an absolute path (got 'data/photos')`.
+- **The file stays the one source.** The page reads and writes that file and keeps nothing
+  else, so it can still be edited by hand, over SSH for one. A save names the file it was
+  loaded from: if the file changed meanwhile, nothing is written and the page says so. And
+  the page changes only the fields that were touched; every other key goes back as it was
+  read.
+- **The write is in one piece:** a temporary file inside `/config`, then a rename. The file
+  as it was before the save is kept beside it as `config.yaml.bak`, one generation.
+- **A save rewrites the file.** Comments a person wrote into it are lost, and so is the
+  commented template of the first start; `remotebackups print-example-config` still prints
+  that template. The page writes only the keys that differ from their defaults, under a
+  line that says when it wrote the file.
+- **A run that is going is not touched:** it keeps the settings it started with, and a save
+  counts from the next run. A changed `schedule.cron` moves the next scheduled run within a
+  minute.
+- **Removing a folder entry** removes the entry and nothing else. The copy on the
+  destination stays as it is; the page says so before it removes anything.
+- **While `config.yaml` is invalid** the form is greyed and shows the problem, and nothing
+  can be saved: mend the file by hand, then close the Settings card and open it again.
+- **The file belongs to root after a save,** like the folder it is in ([[Installation]]).
+  Editing it by hand then needs `sudo`.
+- **The log names every save:** `Settings saved: user=alex via=provider
+  changed=schedule.cron, folders[documents].mirror`. Names of what changed, never a value.
+
+Whoever may edit decides which paths are copied and which folders mirror, so this login is
+worth more than the one that only starts runs. [[Networking]] says what that means.
 
 ### Limits
 

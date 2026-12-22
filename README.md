@@ -28,6 +28,9 @@ through Tailscale, or a machine on your LAN.
 - **Sign in with your own provider.** Optional: with an OpenID Connect provider such as
   Authentik set, the page sends you there to sign in and shows who is in. A read-only token
   lets a dashboard card read the status and nothing else.
+- **Settings from the browser.** Optional, and only behind a login: the page changes
+  `config.yaml`, the schedule, the rsync options and the folder entries, with the same check
+  as at start. The file stays the one source, so it can still be edited by hand.
 - **Safe defaults.** Key authentication, host keys pinned on first use, rsync and ssh never
   see the application's secrets, and `--delete` is never part of a scheduled run unless a
   folder asks for it with `mirror: true`. The compose
@@ -140,6 +143,14 @@ folder is paused; the button then reads **Resume**. The permanent switch stays i
 turned on from the UI. Pausing is refused while a run is active, since it could only apply
 to the next one.
 
+With `WEB_EDIT_CONFIG=true` and a login set, the page also changes `config.yaml`. A
+**Settings** card holds the schedule, the rsync options, the pool names, the instance's name,
+the look of the page and the history; the Folders card gets **Add folder**, and **Edit** and
+**Remove** on every row. A save is checked exactly like the file at start, and a file that
+would be refused is not written; the file before a save is kept as `config.yaml.bak`. A save
+rewrites the file, so comments written into it by hand are lost. What lives in the
+environment, the destination among it, is shown and cannot be changed from the page.
+
 A `custom.css` or `custom.js` file in the config folder is loaded after the page's own
 stylesheet and script, on every page load, so the look can be adjusted without rebuilding the
 image: override the colour variables (`--bg`, `--card`, `--accent`, `--ok`, `--warn`,
@@ -191,6 +202,7 @@ under Compose's `secrets:`.
 | `OIDC_GROUP` | | Only members of this group of the provider may enter |
 | `WEB_SESSION_SECRET` | | The key that signs the sign-in's cookie, 32 characters or more. Unset, a restart signs everyone out |
 | `WEB_READ_TOKEN` | | A second token for a dashboard card: it reads `/api/status` and `/api/pool_status` and nothing else |
+| `WEB_EDIT_CONFIG` | `false` | `true`: the page may change `config.yaml`, the general settings and the folder entries. Only behind a login: it needs `WEB_TOKEN` or the sign-in, and the read-only token never edits. A save rewrites the file without its comments and keeps the file before it as `config.yaml.bak` |
 | `WEB_HOST` | every address | Only needed in a shared network namespace (the Tailscale sidecar, `network_mode: host`): the one address the UI listens on |
 | `WEB_PORT` | `8080` | Only needed when another service in the same network namespace uses 8080 |
 | `TZ` | `Etc/UTC` | Schedule and log timestamps |

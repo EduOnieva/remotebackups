@@ -40,6 +40,7 @@ async def index(request: Request) -> HTMLResponse:
             "theme": theme,
             "version": svc.version,
             "remote": remote,
+            "edit_config": svc.settings is not None,
             "custom_css": (svc.config_dir / "custom.css").is_file(),
             "custom_js": (svc.config_dir / "custom.js").is_file(),
         },

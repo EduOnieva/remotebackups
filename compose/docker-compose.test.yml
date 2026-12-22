@@ -67,6 +67,9 @@ services:
       - REMOTE_HOST=sshd
       - REMOTE_USER=pwuser
       - SSH_PASSWORD=testpass
+      # This instance is also the one behind a login, with its settings open to the page
+      - WEB_TOKEN=a-token-of-the-integration-stack
+      - WEB_EDIT_CONFIG=true
     volumes:
       - app-password-config:/config
       - source:/data:ro

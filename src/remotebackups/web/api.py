@@ -115,6 +115,7 @@ async def status(request: Request) -> StatusResponse:
         truenas_enabled=svc.truenas.enabled,
         notify=config.notify.url is not None,
         allow_delete=config.allow_delete,
+        edit_config=svc.settings is not None,
         dark_theme=config.ui.dark_theme,
         locale=config.ui.locale,
         clock=config.ui.clock,

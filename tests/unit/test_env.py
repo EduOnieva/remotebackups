@@ -215,3 +215,18 @@ def test_the_lock_on_deleting_is_open_unless_closed(monkeypatch: pytest.MonkeyPa
     assert EnvSettings().allow_delete is True
     monkeypatch.setenv("ALLOW_DELETE", "false")
     assert EnvSettings().allow_delete is False
+
+
+def test_editing_from_the_page_needs_a_login(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert EnvSettings().web_edit_config is False
+    monkeypatch.setenv("WEB_EDIT_CONFIG", "true")
+    with pytest.raises(ValidationError, match="WEB_EDIT_CONFIG needs a login"):
+        EnvSettings()
+
+    monkeypatch.setenv("WEB_TOKEN", "correct-horse-battery-staple")
+    assert EnvSettings().web_edit_config is True
+
+    monkeypatch.delenv("WEB_TOKEN")
+    for name, value in SIGN_IN.items():
+        monkeypatch.setenv(name, value)
+    assert EnvSettings().web_edit_config is True

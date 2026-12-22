@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from remotebackups.config import EnvSettings, load_config
+from remotebackups.config.editor import SettingsEditor
 from remotebackups.config.schema import Config
 from remotebackups.paths import ConfigPaths
 from remotebackups.sync import (
@@ -598,3 +600,47 @@ async def test_a_locked_instance_refuses_a_run_that_asks_to_delete(
     record = await engine.wait()
     assert record is not None and record.outcome is RunOutcome.COMPLETED
     assert all("--delete" not in json.loads(line) for line in args_file.read_text().splitlines())
+
+
+async def test_a_save_from_the_page_never_changes_a_run_that_is_going(
+    paths: ConfigPaths,
+    history: RunHistory,
+    clock: FakeClock,
+    fake_bin: FakeBinaries,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("REMOTE_HOST", "nas.example")
+    monkeypatch.setenv("REMOTE_USER", "backup")
+    for name in ("docs", "photos"):
+        (tmp_path / "data" / name).mkdir(parents=True)
+    paths.config_file.write_text(
+        f"folders:\n  - source: {tmp_path}/data/docs\n    destination: /mnt/backup/docs\n"
+    )
+    env = EnvSettings()
+    # The engine reads the file at the start of every run, as the service does
+    engine = SyncEngine(lambda: load_config(paths, env), paths, history, clock, grace_seconds=2)
+    fake_bin.configure(rsync_mode="hang")
+    going = await engine.start(RunTrigger.MANUAL, RunOptions())
+    # The save has to meet a run that is really copying, so wait for rsync's own output
+    log = history.log_path(going.id)
+    await _wait_for(lambda: log.exists() and "still copying" in log.read_text())
+
+    editor = SettingsEditor(paths, env)
+    state = editor.read()
+    state.values["folders"].append(
+        {"source": f"{tmp_path}/data/photos", "destination": "/mnt/backup/photos"}
+    )
+    state.values["rsync"]["extra_options"] = ["--bwlimit=1m"]
+    editor.save(state.base, state.values)
+
+    assert [f.name for f in going.folders] == ["docs"], "the run keeps the folders it started with"
+    finished = await engine.cancel("test")
+    assert finished is not None and [f.name for f in finished.folders] == ["docs"]
+
+    args_file = tmp_path / "rsync-args"
+    fake_bin.configure(rsync_mode="ok", rsync_args_file=str(args_file))
+    await engine.start(RunTrigger.MANUAL, RunOptions())
+    following = await engine.wait()
+    assert following is not None and [f.name for f in following.folders] == ["docs", "photos"]
+    assert all("--bwlimit=1m" in json.loads(line) for line in args_file.read_text().splitlines())

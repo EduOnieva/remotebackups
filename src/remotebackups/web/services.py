@@ -7,9 +7,10 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from remotebackups.config import Config
+from remotebackups.config.editor import SettingsState
 from remotebackups.config.paused import Pauses
 from remotebackups.sync import RunHistory, RunOptions, RunRecord, RunState, RunTrigger
 from remotebackups.truenas.service import TrueNASDetails
@@ -34,6 +35,12 @@ class TrueNASLike(Protocol):
     async def pool_status(self) -> dict[str, int | str]: ...
 
     async def details(self) -> TrueNASDetails: ...
+
+
+class SettingsLike(Protocol):
+    def read(self) -> SettingsState: ...
+
+    def save(self, base: str, values: dict[str, Any]) -> tuple[SettingsState, list[str]]: ...
 
 
 class RemoteStatusLike(Protocol):
@@ -66,3 +73,5 @@ class Services:
     config_dir: Path
     version: str
     started_at: datetime
+    # The editor of config.yaml; None unless WEB_EDIT_CONFIG is on
+    settings: SettingsLike | None = None

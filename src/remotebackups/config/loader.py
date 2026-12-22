@@ -101,27 +101,46 @@ def ensure_config_files(paths: ConfigPaths) -> bool:
     return True
 
 
+def split_homes(
+    config: Config, *, redact: bool, minimal: bool = False
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The configuration as its two homes: what config.yaml may hold, and the environment's
+    settings under their variables' names.
+
+    `minimal` leaves out of the file's part every key that has its default value, which is
+    how the page writes the file. Secrets are masked unless asked otherwise.
+    """
+    data = _reveal_secrets(
+        config.model_dump(mode="json" if redact else "python", exclude_defaults=minimal)
+    )
+    environment: dict[str, Any] = {}
+    for (section, key), variable in ENVIRONMENT_KEYS.items():
+        value = data.get(section, {}).pop(key, None)
+        if value is not None:
+            environment[variable] = value
+    for key, variable in ENVIRONMENT_TOP_LEVEL.items():
+        value = data.pop(key, None)
+        if value is not None:
+            environment[variable] = value
+    for section in ENVIRONMENT_SECTIONS:
+        data.pop(section, None)
+    if minimal:
+        data = {section: values for section, values in data.items() if values not in ({}, [])}
+    return data, environment
+
+
 def dump_config(config: Config, *, redact: bool) -> str:
     """The configuration as text: the file's part as YAML, then the environment's as comments.
 
     The YAML holds only what config.yaml may hold, so it can be written back as it is.
     Secrets are masked unless asked otherwise.
     """
-    data = _reveal_secrets(config.model_dump(mode="json" if redact else "python"))
-    values = [
-        (variable, data[section].pop(key)) for (section, key), variable in ENVIRONMENT_KEYS.items()
-    ]
-    values += [(variable, data.pop(key)) for key, variable in ENVIRONMENT_TOP_LEVEL.items()]
-    from_environment = [
-        f"#   {variable}={str(value).lower() if isinstance(value, bool) else value}\n"
-        for variable, value in values
-        if value is not None
-    ]
-    for section in ENVIRONMENT_SECTIONS:
-        del data[section]
-    text = yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
+    in_file, environment = split_homes(config, redact=redact)
+    text = yaml.safe_dump(in_file, sort_keys=False, allow_unicode=True)
     # safe_dump cannot emit comments, and none of these is a key anyone can write in the file
-    text += "# from the environment, not part of config.yaml:\n" + "".join(from_environment)
+    text += "# from the environment, not part of config.yaml:\n"
+    for variable, value in environment.items():
+        text += f"#   {variable}={str(value).lower() if isinstance(value, bool) else value}\n"
     if config.paused_folders:
         paused = ", ".join(sorted(config.paused_folders))
         text += f"# folders paused from the UI until the container restarts: {paused}\n"

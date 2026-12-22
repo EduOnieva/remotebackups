@@ -104,6 +104,9 @@ class EnvSettings(BaseSettings):
     oidc_group: str | None = None
     # Unset: a new key at every start, so a restart signs everyone out
     web_session_secret: SecretStr | None = None
+    # The page may change config.yaml (config/editor.py). Off unless asked for, and only
+    # behind a login
+    web_edit_config: bool = False
     # The instance's lock on deleting: false means no run ever passes --delete. It lives here,
     # out of the page's reach, since the page may edit all of config.yaml (web/settings.py)
     allow_delete: bool = True
@@ -206,6 +209,11 @@ class EnvSettings(BaseSettings):
                 self.web_read_token.get_secret_value() == self.web_token.get_secret_value()
             ):
                 raise ValueError("WEB_READ_TOKEN must differ from WEB_TOKEN")
+        if self.web_edit_config and self.web_token is None and not given:
+            raise ValueError(
+                "WEB_EDIT_CONFIG needs a login: set WEB_TOKEN or the sign-in first. Without "
+                "one, whoever reaches the page could change what is copied, and where to"
+            )
         return self
 
     @property

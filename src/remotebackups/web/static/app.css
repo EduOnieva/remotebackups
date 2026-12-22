@@ -92,6 +92,24 @@ th.row-actions, td.row-actions { text-align: center; width: 1%; white-space: now
 td.row-actions { padding-top: 4px; padding-bottom: 4px; }
 td.row-actions button + button { margin-left: 6px; }
 #folders-notice { margin: 0 0 10px; }
+/* The settings: one column of label and field, grouped by what they are about */
+.settings { display: grid; gap: 12px; margin-top: 10px; }
+.settings fieldset { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; display: grid; gap: 6px; min-width: 0; }
+.settings legend { color: var(--muted); font-size: 13px; font-weight: 600; padding: 0 4px; }
+.settings label { font-size: 13px; color: var(--muted); }
+.settings label.choice { color: var(--text); font-size: 14px; display: flex; gap: 8px; align-items: center; }
+.settings input:not([type="checkbox"]), .settings select, .settings textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: inherit; width: 100%; }
+.settings textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; resize: vertical; }
+.settings-actions { display: flex; gap: 8px; align-items: center; }
+/* On a wide screen the groups stand side by side; one column would be a wall of long fields */
+#settings-form { grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); align-items: start; }
+#settings-form .settings-actions, #settings-form .problems { grid-column: 1 / -1; }
+.problems { margin: 0; padding-left: 18px; overflow-wrap: anywhere; }
+#settings-card h3 { font-size: 13px; margin: 16px 0 4px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+#settings-environment dd { overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+dialog { border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); padding: 14px 16px; width: min(560px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgba(0, 0, 0, .5); }
+dialog h2 { margin-bottom: 0; }
 .pager { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 8px; }
 /* display: flex would win over the hidden attribute */
 .pager[hidden] { display: none; }

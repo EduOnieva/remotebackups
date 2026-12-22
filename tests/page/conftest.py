@@ -12,7 +12,8 @@ import pytest
 import uvicorn
 from starlette.types import ASGIApp
 
-from remotebackups.config import Config
+from remotebackups.config import Config, EnvSettings, load_config
+from remotebackups.config.editor import SettingsEditor
 from remotebackups.paths import ConfigPaths
 from remotebackups.web import create_app
 from remotebackups.web.oidc import SignInSettings
@@ -74,6 +75,29 @@ def signed_server(harness: Harness, provider: FakeProvider) -> Iterator[str]:
         make_services(harness), sse_poll_seconds=0.05, web_token=WEB_TOKEN, sign_in=settings
     )
     yield from serve(app, sock)
+
+
+@pytest.fixture
+def editing_server(
+    harness: Harness, paths: ConfigPaths, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[str]:
+    """The page with WEB_TOKEN set and the settings open to change. The configuration is the
+    real config.yaml, read on every call, so a save shows on the page as it would in service."""
+    monkeypatch.setenv("REMOTE_HOST", "nas.example")
+    monkeypatch.setenv("REMOTE_USER", "backup")
+    monkeypatch.setenv("SSH_PASSWORD", "hunter2")
+    docs, photos = harness.config.folders
+    paths.config_file.write_text(
+        "# written by hand\n"
+        "folders:\n"
+        f"  - source: {docs.source}\n    destination: /mnt/backup/docs\n"
+        f"  - source: {photos.source}\n    destination: /mnt/backup/photos\n"
+    )
+    env = EnvSettings()
+    harness.settings = SettingsEditor(paths, env)
+    harness.load = lambda: load_config(paths, env)
+    app = create_app(make_services(harness), sse_poll_seconds=0.05, web_token=WEB_TOKEN)
+    yield from serve(app)
 
 
 def listening() -> socket.socket:

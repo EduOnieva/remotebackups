@@ -16,6 +16,9 @@ import pytest
 APP_URL = os.environ.get("APP_URL", "http://app:8080")
 APP_PASSWORD_URL = os.environ.get("APP_PASSWORD_URL", "http://app-password:8080")
 APP_CONFIG = Path("/appconfig")
+APP_PASSWORD_CONFIG = Path("/appconfig-password")
+# The second instance is behind a login; its token is in the stack's compose file
+PASSWORD_INSTANCE_TOKEN = "a-token-of-the-integration-stack"
 SOURCE = Path("/data")
 DEST = Path("/dest")
 
@@ -31,8 +34,9 @@ def wait_until(condition: Callable[[], bool], timeout: float, what: str) -> None
     raise AssertionError(f"timed out after {timeout}s waiting for {what}")
 
 
-def wait_for_app(url: str) -> httpx.Client:
-    client = httpx.Client(base_url=url, timeout=10)
+def wait_for_app(url: str, token: str | None = None) -> httpx.Client:
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    client = httpx.Client(base_url=url, timeout=10, headers=headers)
 
     def healthy() -> bool:
         try:
@@ -312,9 +316,49 @@ def test_history_and_logs_are_served(app: httpx.Client) -> None:
 
 
 def test_password_authentication_works_too() -> None:
-    client = wait_for_app(APP_PASSWORD_URL)
+    client = wait_for_app(APP_PASSWORD_URL, PASSWORD_INSTANCE_TOKEN)
     try:
         _check_password_instance(client)
+    finally:
+        client.close()
+
+
+def test_the_page_saves_the_settings_in_a_read_only_container() -> None:
+    """Root with DAC_READ_SEARCH alone, a read-only file system, and /config its own: the save
+    is a temporary file and a rename inside /config, and nothing else is written."""
+    client = wait_for_app(APP_PASSWORD_URL, PASSWORD_INSTANCE_TOKEN)
+    try:
+        before = (APP_PASSWORD_CONFIG / "config.yaml").read_text()
+        assert httpx.get(f"{APP_PASSWORD_URL}/api/settings").status_code == 401, "no login, no form"
+        loaded = client.get("/api/settings").json()
+        assert loaded["environment"]["REMOTE_USER"] == "pwuser"
+        assert loaded["environment"]["SSH_PASSWORD"] == "**********"
+
+        loaded["values"]["folders"].append(
+            {"source": "/data/big", "destination": "/mnt/backup/password/big", "enabled": False}
+        )
+        loaded["values"]["notify"]["name"] = "stack"
+        saved = client.put(
+            "/api/settings", json={"base": loaded["base"], "values": loaded["values"]}
+        )
+
+        assert saved.status_code == 200, saved.text
+        text = (APP_PASSWORD_CONFIG / "config.yaml").read_text()
+        assert text.startswith("# Written by the page of remotebackups")
+        assert "/mnt/backup/password/big" in text and "name: stack" in text
+        assert (APP_PASSWORD_CONFIG / "config.yaml.bak").read_text() == before
+        names = [f["name"] for f in client.get("/api/folders").json()]
+        assert names == ["docs", "big"], "the service reads the new file at once"
+
+        # A save that the start would refuse leaves the file as it is
+        loaded = client.get("/api/settings").json()
+        loaded["values"]["remote"] = {"host": "elsewhere.example"}
+        refused = client.put(
+            "/api/settings", json={"base": loaded["base"], "values": loaded["values"]}
+        )
+        assert refused.status_code == 422
+        assert "remote.host: moved to the environment" in refused.json()["problems"][0]
+        assert (APP_PASSWORD_CONFIG / "config.yaml").read_text() == text
     finally:
         client.close()
 
@@ -323,7 +367,7 @@ def _check_password_instance(client: httpx.Client) -> None:
     # This instance has its own /config volume: write the config through the API's view of it
     status = client.get("/api/status").json()
     assert status["remote"]["ok"] is True, status["remote"]
-    Path("/appconfig-password/config.yaml").write_text(
+    (APP_PASSWORD_CONFIG / "config.yaml").write_text(
         NO_SCHEDULE
         + "folders:\n  - source: /data/docs\n    destination: /mnt/backup/password/docs\n"
     )
