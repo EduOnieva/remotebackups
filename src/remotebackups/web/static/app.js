@@ -341,6 +341,8 @@ function renderRunFolders(detail) {
       cell(f.status, `mid ${FOLDER_STATUS_CLASS[f.status] || "muted"}`),
       cell(fmtDuration(f.duration_s), "num"),
       cell(f.stats ? f.stats.files_transferred : "–", "wide-only num"),
+      // In a dry run: what would be deleted. It is the number a mirror folder is watched for
+      cell(f.stats ? f.stats.files_deleted : "–", "wide-only num"),
       cell(f.stats ? fmtBytes(f.stats.bytes_sent) : "–", "wide-only num"),
       cell(f.message || "", "note mid"),
     );

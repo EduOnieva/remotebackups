@@ -122,6 +122,11 @@ class RunRecord(BaseModel):
 
     @computed_field  # type: ignore[prop-decorator]
     @property
+    def files_deleted(self) -> int:
+        return sum(f.stats.files_deleted for f in self.folders if f.stats)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
     def bytes_sent(self) -> int:
         return sum(f.stats.bytes_sent for f in self.folders if f.stats)
 

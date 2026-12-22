@@ -11,6 +11,7 @@ from remotebackups.config import Config, ConfigError
 from remotebackups.config.paused import Pauses
 from remotebackups.config.schema import NotifyConfig, Ownership
 from remotebackups.sync import RunOptions
+from remotebackups.sync.models import RsyncStats
 from remotebackups.truenas.service import TrueNASDetails
 from tests.fakes.oidc import FakeProvider
 from tests.fakes.web import WEB_TOKEN, Harness, wait_until
@@ -127,6 +128,24 @@ def test_the_newest_run_is_shown_and_another_one_on_click(
     expect(page.locator("#log")).to_have_text("line one\nline two\n")
     link = page.locator("#log-title a")
     expect(link).to_have_attribute("href", f"/api/runs/{older.id}/log/download")
+
+
+def test_the_folders_of_a_run_say_how_many_files_were_deleted(
+    page: Page, server: str, harness: Harness
+) -> None:
+    run = harness.finished_run()
+    run.folders[0].stats = RsyncStats(files_transferred=12, files_deleted=3, bytes_sent=4000)
+    harness.history.save(run)
+    page.goto(server)
+    page.locator("#run-folders-wrap summary").click()
+
+    expect(page.locator("#run-folders th").nth(4)).to_have_text("Deleted")
+    docs = page.locator("#run-folders tbody tr").filter(has_text="docs").locator("td")
+    expect(docs.nth(3)).to_have_text("12")
+    expect(docs.nth(4)).to_have_text("3")
+    # A folder whose rsync printed no summary has no number
+    photos = page.locator("#run-folders tbody tr").filter(has_text="photos").locator("td")
+    expect(photos.nth(4)).to_have_text(NO_VALUE)
 
 
 def test_a_folder_paused_from_its_row(page: Page, server: str, harness: Harness) -> None:

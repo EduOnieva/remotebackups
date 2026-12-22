@@ -25,7 +25,7 @@ from remotebackups.sync.models import (
     RunTrigger,
 )
 from remotebackups.sync.ssh import SshSetup, SshSetupError, minimal_env
-from remotebackups.sync.stats import parse_stats
+from remotebackups.sync.stats import dry_run_counts, parse_stats
 
 logger = logging.getLogger(__name__)
 
@@ -163,6 +163,10 @@ class SyncEngine:
                 finally:
                     log.folder = None
                 self._history.save(record)
+            if options.dry_run:
+                # Counted by hand from thousands of lines, they come out wrong
+                for line in dry_run_counts(record):
+                    log.event("INFO", line)
             record.outcome = self._outcome(record)
         except SshSetupError as exc:
             record.outcome = RunOutcome.FAILED

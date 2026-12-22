@@ -43,6 +43,22 @@ previews a deletion: rsync lists what it would delete and touches nothing. The p
 before a run with the `--delete` toggle; it does not ask for a folder with `mirror: true`,
 whose every run deletes because `config.yaml` says so.
 
+A dry run's log ends with a count for each folder and a total, so nobody has to count
+lines:
+
+```
+[INFO] Dry run: documents: 12 files would be sent, 3 deleted
+[INFO] Dry run: photos: 0 files would be sent, 0 deleted
+[INFO] Dry run total: 12 files would be sent, 3 deleted
+```
+
+"Sent" is rsync's own count of regular files it would transfer. "Deleted" counts files and
+directories together, and is 0 for a folder the run would not delete in. A folder whose
+rsync did not reach its summary has no count, and its line says so. The numbers come from
+rsync's `--stats`, which is among the default `rsync.options`. `run-once --dry-run` prints
+the same lines, and the Folders Details table under the log has a Deleted column for every
+run, real ones too.
+
 ## Pausing
 
 **Pause schedule** in the Status card makes the scheduler skip due runs; they are never

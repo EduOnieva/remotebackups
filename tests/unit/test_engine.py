@@ -160,6 +160,33 @@ async def test_dry_run_is_passed_to_rsync_and_recorded(
     assert "--dry-run" in json.loads(args_file.read_text().splitlines()[0])
 
 
+async def test_a_dry_run_ends_with_a_count_per_folder_and_a_total(
+    engine: SyncEngine, history: RunHistory, fake_bin: FakeBinaries
+) -> None:
+    fake_bin.configure(rsync_deleted="4")
+
+    await engine.start(RunTrigger.MANUAL, RunOptions(dry_run=True, delete=True))
+    record = await engine.wait()
+
+    assert record is not None and record.files_deleted == 8
+    lines = history.log_path(record.id).read_text().splitlines()
+    # After the last folder and before the run's last line, as lines of the run itself
+    assert [line.split("] ", 1)[1] for line in lines[-4:-1]] == [
+        "Dry run: docs: 3 files would be sent, 4 deleted",
+        "Dry run: photos: 3 files would be sent, 4 deleted",
+        "Dry run total: 6 files would be sent, 8 deleted",
+    ]
+    assert not any(line.startswith(("docs |", "photos |")) for line in lines[-4:])
+    assert "outcome=completed" in lines[-1]
+
+
+async def test_a_real_run_has_no_dry_run_lines(engine: SyncEngine, history: RunHistory) -> None:
+    await engine.start(RunTrigger.MANUAL, RunOptions())
+    record = await engine.wait()
+    assert record is not None
+    assert "Dry run" not in history.log_path(record.id).read_text()
+
+
 async def test_partial_failure_is_completed_with_errors(
     engine: SyncEngine, history: RunHistory, fake_bin: FakeBinaries
 ) -> None:

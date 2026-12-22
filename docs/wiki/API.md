@@ -59,7 +59,8 @@ which answers 400 with the same text; `/healthz`, the run history and the logs k
     "outcome": "completed", "started_at": "2026-11-01T11:44:49.312000Z",
     "finished_at": "2026-11-01T11:45:52.104000Z", "duration_s": 62.79,
     "folders_total": 8, "folder_names": ["documents", "photos", "..."],
-    "folders_ok": 8, "folders_failed": 0, "files_transferred": 1, "bytes_sent": 250060676,
+    "folders_ok": 8, "folders_failed": 0, "files_transferred": 1, "files_deleted": 0,
+    "bytes_sent": 250060676,
     "reason": null, "current_folder": null
   },
   "next_run_at": "2026-11-02T02:30:00+01:00",

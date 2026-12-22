@@ -45,11 +45,26 @@ def test_run_once_exit_code_reflects_a_failed_folder(
     assert "docs: failed (rsync exit 23" in capsys.readouterr().out
 
 
-def test_run_once_dry_run(configured: Path, fake_bin: FakeBinaries, tmp_path: Path) -> None:
+def test_run_once_dry_run(
+    configured: Path, fake_bin: FakeBinaries, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     args_file = tmp_path / "rsync-args"
-    fake_bin.configure(rsync_args_file=str(args_file))
+    fake_bin.configure(rsync_args_file=str(args_file), rsync_deleted="2")
     assert main(["run-once", "--dry-run"]) == 0
     assert "--dry-run" in json.loads(args_file.read_text().splitlines()[0])
+    out = capsys.readouterr().out.splitlines()
+    assert out[-3:] == [
+        "Dry run: docs: 3 files would be sent, 2 deleted",
+        "Dry run total: 3 files would be sent, 2 deleted",
+        "Outcome: completed",
+    ]
+
+
+def test_run_once_without_dry_run_prints_no_counts(
+    configured: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["run-once"]) == 0
+    assert "Dry run" not in capsys.readouterr().out
 
 
 def test_run_once_unknown_folder(configured: Path, capsys: pytest.CaptureFixture[str]) -> None:

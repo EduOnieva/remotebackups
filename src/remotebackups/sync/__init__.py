@@ -17,6 +17,7 @@ from remotebackups.sync.models import (
     RunTrigger,
 )
 from remotebackups.sync.ssh import SshSetup, SshSetupError
+from remotebackups.sync.stats import dry_run_counts
 
 __all__ = [
     "FolderResult",
@@ -32,5 +33,6 @@ __all__ = [
     "SshSetupError",
     "SyncEngine",
     "UnknownFolderError",
+    "dry_run_counts",
     "try_run_lock",
 ]

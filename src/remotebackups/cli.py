@@ -28,6 +28,7 @@ from remotebackups.sync import (
     RunTrigger,
     SyncEngine,
     UnknownFolderError,
+    dry_run_counts,
     try_run_lock,
 )
 
@@ -163,6 +164,9 @@ async def _run_once(paths: ConfigPaths, env: EnvSettings, options: RunOptions) -
     for folder in finished.folders:
         detail = f" ({folder.message})" if folder.message else ""
         print(f"  {folder.name}: {folder.status.value}{detail}")
+    if finished.dry_run:
+        for line in dry_run_counts(finished):
+            print(line)
     print(f"Outcome: {finished.outcome.value}")
     return 0 if finished.outcome is RunOutcome.COMPLETED else EXIT_RUN_NOT_CLEAN
 

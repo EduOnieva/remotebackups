@@ -178,7 +178,11 @@ def test_a_mirror_folder_deletes_on_a_run_without_the_toggle(app: httpx.Client) 
     (mirrored / "goes.txt").unlink()
     dry = run_and_wait(app, {"dry_run": True})
     assert dry["outcome"] == "completed", dry
-    assert "deleting goes.txt" in app.get(f"/api/runs/{dry['id']}/log").text
+    dry_log = app.get(f"/api/runs/{dry['id']}/log").text
+    assert "deleting goes.txt" in dry_log
+    # The counts are read from the summary of a real rsync
+    assert "Dry run: mirrored: 0 files would be sent, 1 deleted" in dry_log
+    assert "Dry run total: 0 files would be sent, 1 deleted" in dry_log
     assert (arrived / "goes.txt").exists(), "a dry run deletes nothing"
 
     record = run_and_wait(app)

@@ -266,7 +266,8 @@ rsync -a -v -z --partial --stats --no-owner --no-group [--delete] [--dry-run] [-
   scheduled run forever, while a manual run you are watching is left alone.
 - `--dry-run` is added by the `--dry-run` toggle (or `dry_run` in the API body); with
   `--delete` on as well it previews a deletion. rsync reports what it would transfer and
-  touches nothing. The run is recorded like any other, marked as a dry run.
+  touches nothing. The run is recorded like any other, marked as a dry run, and its log
+  ends with a count per folder and a total: files that would be sent, and deleted.
 - Editing `schedule.cron` in `config.yaml` moves the next scheduled run within a minute.
   **Pause schedule** in the UI skips due runs until the container restarts.
 - **Stop** sends SIGTERM to the running rsync and skips the remaining folders. `--partial`

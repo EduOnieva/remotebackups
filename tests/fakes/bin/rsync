@@ -4,6 +4,7 @@
 FAKE_RSYNC_MODE: ok (default) | exit:<code> | hang | hang-ignore-term
 FAKE_RSYNC_ARGS_FILE: append this invocation's argv as a JSON line
 FAKE_RSYNC_LINES: number of filler file lines to print (default 3)
+FAKE_RSYNC_DELETED: the count in the summary's "Number of deleted files" line (default 0)
 """
 
 import json
@@ -44,6 +45,11 @@ def setting(name: str, default: str | None = None) -> str | None:
     return default
 
 
+def stats() -> str:
+    deleted = setting("rsync_deleted", "0") or "0"
+    return STATS.replace("Number of deleted files: 0", f"Number of deleted files: {deleted}")
+
+
 def main() -> int:
     args_file = setting("rsync_args_file")
     if args_file:
@@ -69,11 +75,11 @@ def main() -> int:
         code = int(mode.split(":", 1)[1])
         print(f'rsync: [sender] send_files failed to open "x": Permission denied (13)', flush=True)
         if code in (23, 24):
-            print(STATS, flush=True)
+            print(stats(), flush=True)
         print(f"rsync error: some files/attrs were not transferred (code {code})", flush=True)
         return code
 
-    print(STATS, flush=True)
+    print(stats(), flush=True)
     return 0
 
 

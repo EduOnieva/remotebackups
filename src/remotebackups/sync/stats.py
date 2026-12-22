@@ -3,7 +3,7 @@
 import re
 from collections.abc import Iterable
 
-from remotebackups.sync.models import RsyncStats
+from remotebackups.sync.models import FolderStatus, RsyncStats, RunRecord
 
 # rsync localises nothing but does insert thousands separators ("1,234,567")
 _NUMBER = r"([\d,]+)"
@@ -38,3 +38,29 @@ def parse_stats(lines: Iterable[str]) -> RsyncStats | None:
     if not values:
         return None
     return RsyncStats(**values, speedup=speedup)
+
+
+def dry_run_counts(record: RunRecord) -> list[str]:
+    """What a dry run would do: one line per folder that rsync looked at, then the total.
+
+    "Sent" is rsync's count of regular files it would transfer; "deleted" counts files and
+    directories together. A folder whose rsync never printed its summary has no count.
+    """
+    lines: list[str] = []
+    sent = deleted = 0
+    for folder in record.folders:
+        if folder.status in (FolderStatus.PENDING, FolderStatus.SKIPPED):
+            continue
+        if folder.stats is None:
+            lines.append(f"Dry run: {folder.name}: no count, rsync did not reach its summary")
+            continue
+        sent += folder.stats.files_transferred
+        deleted += folder.stats.files_deleted
+        counts = _would(folder.stats.files_transferred, folder.stats.files_deleted)
+        lines.append(f"Dry run: {folder.name}: {counts}")
+    lines.append(f"Dry run total: {_would(sent, deleted)}")
+    return lines
+
+
+def _would(sent: int, deleted: int) -> str:
+    return f"{sent} file{'' if sent == 1 else 's'} would be sent, {deleted} deleted"

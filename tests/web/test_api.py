@@ -226,6 +226,7 @@ async def test_list_and_get_runs(client: AsyncClient, harness: Harness) -> None:
     listed = (await client.get("/api/runs?limit=1")).json()
     assert [r["id"] for r in listed] == [newer.id]
     assert listed[0]["folders_failed"] == 2
+    assert listed[0]["files_deleted"] == 0
     assert listed[0]["duration_s"] == 0
 
     detail = (await client.get(f"/api/runs/{older.id}")).json()

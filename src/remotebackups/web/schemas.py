@@ -23,6 +23,7 @@ class RunSummary(BaseModel):
     folders_ok: int
     folders_failed: int
     files_transferred: int
+    files_deleted: int
     bytes_sent: int
     reason: str | None
     current_folder: str | None
@@ -44,6 +45,7 @@ class RunSummary(BaseModel):
             folders_ok=record.folders_ok,
             folders_failed=record.folders_failed,
             files_transferred=record.files_transferred,
+            files_deleted=record.files_deleted,
             bytes_sent=record.bytes_sent,
             reason=record.reason,
             current_folder=current.name if current else None,
