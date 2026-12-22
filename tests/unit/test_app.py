@@ -19,6 +19,7 @@ from remotebackups.config.paused import Pauses
 from remotebackups.paths import ConfigPaths
 from remotebackups.scheduler import CronScheduler
 from remotebackups.sync import RunOptions, RunOutcome, RunTrigger, try_run_lock
+from tests.fakes.clock import FakeClock
 from tests.fakes.control import FakeBinaries
 from tests.fakes.webhook import Receiver
 
@@ -107,6 +108,35 @@ async def test_web_server_answers_health_and_status(
     monkeypatch.setenv("WEB_PORT", "1")  # nothing listens there
     assert await asyncio.to_thread(main, ["healthcheck"]) == 1
 
+    app.request_shutdown("test")
+    assert await task == 0
+
+
+async def test_health_asks_the_scheduler_whether_the_copies_have_stopped(
+    paths: ConfigPaths, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "data" / "docs"
+    source.mkdir(parents=True)
+    monkeypatch.setenv("REMOTE_HOST", "10.0.0.9")
+    monkeypatch.setenv("REMOTE_USER", "backup")
+    # A run every minute, judged after zero... one hour without a good one
+    paths.config_file.write_text(
+        "schedule: {cron: '* * * * *', unhealthy_after_hours: 1}\n"
+        f"folders:\n  - source: {source}\n    destination: /mnt/backup/docs\n"
+    )
+    clock = FakeClock()
+    clock.limit = clock.now()
+    app = Application(EnvSettings(), paths, clock)
+    assert app.copies_stopped() is None, "nothing is wired before the service runs"
+    task = asyncio.create_task(app.run())
+    await wait_for(lambda: app.scheduler is not None and app.scheduler.next_run_at is not None)
+
+    assert app.copies_stopped() is None, "the first scheduled run has not come due"
+    assert app.services().copies_stopped() is None
+    # Two hours on, with no run in the history: the first run came due long ago
+    clock.advance(2 * 3600)
+    reason = app.copies_stopped()
+    assert reason is not None and reason.startswith("the copies have stopped: no good run since")
     app.request_shutdown("test")
     assert await task == 0
 

@@ -55,6 +55,8 @@ class Services:
     config_provider: Callable[[], Config]
     next_run_at: Callable[[], datetime | None]
     scheduler_alive: Callable[[], bool]
+    # Why the copies count as stopped, or None; the scheduler owns the rule
+    copies_stopped: Callable[[], str | None]
     remote_status: Callable[[], RemoteStatusLike]
     probe_remote: Callable[[], Awaitable[RemoteStatusLike]]
     # Raises NotifyError with a sentence when the message does not go out

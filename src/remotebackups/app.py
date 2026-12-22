@@ -197,6 +197,7 @@ class Application:
             config_provider=self.load_config,
             next_run_at=lambda: scheduler.next_run_at,
             scheduler_alive=lambda: scheduler.alive,
+            copies_stopped=self.copies_stopped,
             remote_status=lambda: self.remote_status,
             probe_remote=self.probe_remote,
             send_test_notification=self.notifier.send_test,
@@ -250,6 +251,18 @@ class Application:
                 )
             await asyncio.sleep(0.01)
         logger.info("Web UI listening on %s port %d", host, self.web_port or port)
+
+    def copies_stopped(self) -> str | None:
+        """What /healthz says when no good run came in time; None while all is well."""
+        if self.scheduler is None or self.engine is None or self.history is None:
+            return None
+        assert self.started_at is not None
+        good = self.history.last_good()
+        return self.scheduler.copies_stopped(
+            started_at=self.started_at,
+            run_active=self.engine.current is not None,
+            last_good=good.started_at if good else None,
+        )
 
     async def probe_when_idle(self) -> None:
         """The periodic check, left out while the tool's own run is going.

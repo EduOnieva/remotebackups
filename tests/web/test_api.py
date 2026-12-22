@@ -398,6 +398,22 @@ async def test_healthz(client: AsyncClient, harness: Harness) -> None:
     }
 
 
+async def test_healthz_turns_503_when_the_copies_have_stopped(
+    client: AsyncClient, harness: Harness
+) -> None:
+    harness.copies_stopped = "the copies have stopped: the last good run started 2026-12-20 02:30"
+
+    stopped = await client.get("/healthz")
+
+    assert stopped.status_code == 503
+    assert stopped.json()["status"] == "degraded"
+    assert stopped.json()["reasons"] == [
+        "the copies have stopped: the last good run started 2026-12-20 02:30"
+    ]
+    # The page and the API stay up: the reason is for whoever watches the container
+    assert (await client.get("/api/status")).status_code == 200
+
+
 async def test_index_page_carries_the_theme(client: AsyncClient, harness: Harness) -> None:
     page = await client.get("/")
     assert page.status_code == 200

@@ -19,7 +19,8 @@ through Tailscale, or a machine on your LAN.
   next run continues where it stopped.
 - **Live log and history.** Every run has its own log, streamed live while it runs and kept
   for 40 days with what happened to each folder: files, bytes, exit codes explained.
-- **Honest status.** `/healthz` for Docker, `/api/status` for your dashboards, and the SSH
+- **Honest status.** `/healthz` for Docker, which turns unhealthy when the scheduled copies
+  stop, `/api/status` for your dashboards, and the SSH
   login is probed every five minutes so you see a sleeping NAS before a run fails.
 - **A message when it matters.** Optional: a webhook (ntfy, Gotify, Apprise API, Home
   Assistant) gets a message when a run fails or the destination stays unreachable, and again
@@ -204,6 +205,7 @@ Every key is optional; the file written on first start lists them all with comme
 ```yaml
 schedule:
   cron: "30 2 * * 1"               # empty or null: no scheduled runs
+  unhealthy_after_hours: null      # when the container turns unhealthy; null follows the schedule
   rsync_timeout: 3600              # seconds without data before a scheduled run gives up on a folder; 0: never
 rsync:
   options: ["-a", "-v", "-z", "--partial", "--stats"]
@@ -282,7 +284,7 @@ The endpoints most people use:
 
 | Endpoint | What it does |
 |---|---|
-| `GET /healthz` | 200 while the scheduler loop is alive, 503 otherwise (Docker's HEALTHCHECK) |
+| `GET /healthz` | 200 while the service does its job; 503 when the scheduler loop has died or the copies have stopped (Docker's HEALTHCHECK) |
 | `GET /api/status` | State, current and last run, next scheduled run, remote reachability |
 | `POST /api/runs` | Start a run; body `{"delete": false, "dry_run": false, "folders": ["documents"]}` is optional |
 | `POST /api/runs/current/cancel` | Stop the active run |

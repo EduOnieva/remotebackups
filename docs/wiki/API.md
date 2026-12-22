@@ -21,7 +21,7 @@ curl -X POST -H 'Content-Type: application/json' http://remotebackups:8080/api/r
 
 | Endpoint | What it does |
 |---|---|
-| `GET /healthz` | `{"status": "ok", "version", "reasons": [], "next_run_at"}`; 503 with `"degraded"` when the scheduler loop is not running |
+| `GET /healthz` | `{"status": "ok", "version", "reasons": [], "next_run_at"}`; 503 with `"degraded"` and the reason when the scheduler loop is not running or the copies have stopped ([[Operations]]). Open whatever login is set |
 | `GET /api/status` | State, current and last run, next scheduled run, remote reachability, UI settings, who is signed in |
 | `POST /logout` | End the login of this browser. 204 |
 | `GET /api/folders` | The configured folders: enabled, paused, `allow_delete`, `mirror`, whether the source exists |

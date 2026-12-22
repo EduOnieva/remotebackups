@@ -262,6 +262,19 @@ with Authentik it comes with the `profile` scope.
 **Everyone is signed out after a restart**
 Expected without `WEB_SESSION_SECRET`; see [[Networking]].
 
+## Health
+
+**The container is unhealthy; `/healthz` says `the copies have stopped: the last good run started ...`**
+A scheduled run did not end well in time: it failed, it ended with errors, or it never
+started. The Runs card says which; the rest of the reason names a paused schedule or an
+invalid `config.yaml`. The container is healthy again after the next good run, one started
+by hand included. `schedule.unhealthy_after_hours` sets the time, and `0` switches the
+check off; [[Operations]] has the rule.
+
+**`no good run since ...`**
+The same, when the history holds no good run at all: the time then counts from the start of
+the container.
+
 ## The UI
 
 **`cross-site request refused`** or **`state changes need Content-Type: application/json`**

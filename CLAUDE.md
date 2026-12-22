@@ -66,7 +66,7 @@ docs/wiki/      the guides (pushed to the GitHub wiki by hand)
 3. **Scheduled runs never delete, except in a folder with `mirror: true`.** There every run passes `--delete`. Anywhere else `--delete` is a toggle of a run started by hand, and only for folders with `allow_delete: true`.
 4. **The web page keeps no accounts of its own.** It is meant for a tailnet, a LAN or a proxy. Three optional locks (web/auth.py): `WEB_TOKEN`, the sign-in with an OpenID Connect provider (web/oidc.py), and `WEB_READ_TOKEN`, which reads `/api/status` and `/api/pool_status` only. None is a reason to put the page on the open internet. Do not add anything that assumes it is on the open internet, and do not weaken the same-origin guard of the calls that change something, nor the checks of the three locks. The checks of a sign-in (state, nonce, PKCE, the ID token) stay in Authlib, never in our own code.
 5. **Secrets** come from the environment or from `FILE__<VAR>`. Never in `config.yaml`, never on a command line, never in a log line. The private key is copied into the runtime folder and never into `/config`.
-6. **The destination is never trusted to be up.** The probe is never fatal, and a destination that is down is not a health failure.
+6. **The destination is never trusted to be up.** The probe is never fatal, and a destination that does not answer right now is not a health failure. What is one: a scheduled copy that did not end well in time (`schedule.unhealthy_after_hours`; the rule is `copies_stopped` in scheduler.py).
 7. **The page is plain JavaScript,** without a framework and without a build step. Keep it so.
  
 ## Scope of changes

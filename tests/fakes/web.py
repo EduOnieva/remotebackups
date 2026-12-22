@@ -125,6 +125,8 @@ class Harness:
     clock: FakeClock
     next_run_at: datetime | None = None
     scheduler_alive: bool = True
+    # What the scheduler's rule says about stopped copies; None is "all is well"
+    copies_stopped: str | None = None
     finished: list[RunRecord] = field(default_factory=list)
     # Set to make every read of the configuration fail, as an invalid config.yaml does
     config_error: ConfigError | None = None
@@ -183,6 +185,7 @@ def make_services(harness: Harness) -> Services:
         config_provider=harness.read_config,
         next_run_at=lambda: harness.next_run_at,
         scheduler_alive=lambda: harness.scheduler_alive,
+        copies_stopped=lambda: harness.copies_stopped,
         remote_status=lambda: harness.remote,
         probe_remote=harness.remote.probe,
         send_test_notification=harness.send_test_notification,

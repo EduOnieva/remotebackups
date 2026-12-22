@@ -234,3 +234,161 @@ async def test_invalid_configuration_is_logged_once_and_retried(
 
     assert caplog.text.count("Scheduler cannot read the configuration") == 1, "five polls, one line"
     assert "Scheduler can read the configuration again" in caplog.text
+
+
+# The service of these tests started at the clock's start; the schedule's first run after it
+STARTED = datetime(2026, 10, 29, 12, 0, tzinfo=UTC)
+FIRST_DUE = datetime(2026, 10, 30, 0, 30, tzinfo=UTC)  # 01:30 in Madrid
+
+
+async def read_schedule(scheduler: CronScheduler, clock: FakeClock) -> None:
+    """Let the loop read the configuration once, without letting time move."""
+    clock.limit = clock.now()
+    await run_until(scheduler, lambda: scheduler.next_run_at is not None)
+
+
+def stopped(
+    scheduler: CronScheduler, *, last_good: datetime | None, run_active: bool = False
+) -> str | None:
+    return scheduler.copies_stopped(started_at=STARTED, run_active=run_active, last_good=last_good)
+
+
+async def test_copies_follow_the_schedule_two_hours_after_a_run_was_due(
+    clock: FakeClock, make_config: Callable[..., Config]
+) -> None:
+    config = make_config(schedule={"cron": "30 1 * * *"})
+    scheduler = CronScheduler(provider_for(config), MADRID, FakeEngine(clock), clock)
+    await read_schedule(scheduler, clock)
+
+    # The last good run was the first scheduled one; the next was due a day later
+    clock.current = FIRST_DUE + timedelta(hours=25, minutes=59)
+    assert stopped(scheduler, last_good=FIRST_DUE) is None, "26 hours for a nightly schedule"
+    clock.current = FIRST_DUE + timedelta(hours=26, minutes=1)
+    assert stopped(scheduler, last_good=FIRST_DUE) == (
+        "the copies have stopped: the last good run started 2026-10-30 01:30"
+    )
+    assert stopped(scheduler, last_good=FIRST_DUE, run_active=True) is None, "it is copying now"
+    # A good run by hand after the missed one makes it well again: the next scheduled run
+    # that must end well is then tomorrow's
+    by_hand = FIRST_DUE + timedelta(hours=25)
+    assert stopped(scheduler, last_good=by_hand) is None
+    # One before the missed run does not excuse it
+    earlier = FIRST_DUE + timedelta(hours=20)
+    assert stopped(scheduler, last_good=earlier) is not None
+
+
+async def test_a_weekly_schedule_gives_a_week_and_two_hours(
+    clock: FakeClock, make_config: Callable[..., Config]
+) -> None:
+    config = make_config()  # the default: Monday 02:30
+    scheduler = CronScheduler(provider_for(config), MADRID, FakeEngine(clock), clock)
+    await read_schedule(scheduler, clock)
+    monday = datetime(2026, 11, 2, 1, 30, tzinfo=UTC)  # 02:30 in Madrid
+
+    clock.current = monday + timedelta(days=7, hours=1)
+    assert stopped(scheduler, last_good=monday) is None
+    clock.current = monday + timedelta(days=7, hours=3)
+    assert stopped(scheduler, last_good=monday) is not None
+
+
+async def test_a_container_that_has_not_reached_its_first_scheduled_run_is_healthy(
+    clock: FakeClock, make_config: Callable[..., Config]
+) -> None:
+    config = make_config(schedule={"cron": "30 1 * * *"})
+    scheduler = CronScheduler(provider_for(config), MADRID, FakeEngine(clock), clock)
+    await read_schedule(scheduler, clock)
+    long_ago = STARTED - timedelta(days=9)
+
+    clock.current = FIRST_DUE - timedelta(minutes=1)
+    assert stopped(scheduler, last_good=long_ago) is None
+    assert stopped(scheduler, last_good=None) is None
+    # The first run came due and nothing good came of it
+    clock.current = FIRST_DUE + timedelta(minutes=1)
+    assert stopped(scheduler, last_good=long_ago) == (
+        "the copies have stopped: the last good run started 2026-10-20 14:00"
+    )
+    # With no good run at all, the time counts from the start of the service
+    assert stopped(scheduler, last_good=None) is None
+    clock.current = FIRST_DUE + timedelta(hours=2, minutes=1)
+    assert stopped(scheduler, last_good=None) == (
+        "the copies have stopped: no good run since 2026-10-29 13:00"
+    )
+
+
+async def test_a_number_of_hours_replaces_the_schedules_own_time_and_zero_switches_it_off(
+    clock: FakeClock, make_config: Callable[..., Config]
+) -> None:
+    fixed = make_config(schedule={"cron": "30 1 * * *", "unhealthy_after_hours": 30})
+    scheduler = CronScheduler(provider_for(fixed), MADRID, FakeEngine(clock), clock)
+    await read_schedule(scheduler, clock)
+    clock.current = FIRST_DUE + timedelta(hours=29)
+    assert stopped(scheduler, last_good=FIRST_DUE) is None
+    clock.current = FIRST_DUE + timedelta(hours=31)
+    assert stopped(scheduler, last_good=FIRST_DUE) is not None
+
+    clock.current = STARTED
+    off = make_config(schedule={"cron": "30 1 * * *", "unhealthy_after_hours": 0})
+    never = CronScheduler(provider_for(off), MADRID, FakeEngine(clock), clock)
+    await read_schedule(never, clock)
+    clock.current = FIRST_DUE + timedelta(days=30)
+    assert stopped(never, last_good=None) is None
+
+
+async def test_without_a_schedule_nothing_is_judged(
+    clock: FakeClock, make_config: Callable[..., Config]
+) -> None:
+    config = make_config(schedule={"cron": None})
+    scheduler = CronScheduler(provider_for(config), MADRID, FakeEngine(clock), clock)
+    clock.limit = clock.now() + timedelta(minutes=2)
+    await run_until(scheduler, lambda: len(clock.sleeps) >= 2)
+    clock.current = FIRST_DUE + timedelta(days=30)
+    assert stopped(scheduler, last_good=None) is None
+
+    fresh = CronScheduler(provider_for(make_config()), MADRID, FakeEngine(clock), clock)
+    assert stopped(fresh, last_good=None) is None, "before the loop has read anything"
+
+
+async def test_a_paused_schedule_counts_as_stopped_copies_and_says_so(
+    clock: FakeClock, make_config: Callable[..., Config]
+) -> None:
+    config = make_config(schedule={"cron": "30 1 * * *"})
+    config.set_schedule_paused(True)
+    engine = FakeEngine(clock)
+    scheduler = CronScheduler(provider_for(config), MADRID, engine, clock)
+    clock.limit = FIRST_DUE + timedelta(minutes=1)
+    await run_until(
+        scheduler, lambda: scheduler.next_run_at == datetime(2026, 10, 31, 1, 30, tzinfo=MADRID)
+    )
+    assert engine.calls == []
+
+    clock.current = FIRST_DUE + timedelta(hours=3)
+    assert stopped(scheduler, last_good=None) == (
+        "the copies have stopped: no good run since 2026-10-29 13:00; the schedule is paused "
+        "from the UI"
+    )
+
+
+async def test_a_config_that_breaks_before_the_first_run_does_not_hide_the_stop(
+    clock: FakeClock, make_config: Callable[..., Config]
+) -> None:
+    broken = False
+
+    def provider() -> Config:
+        if broken:
+            raise ConfigError(["schedule.cron: is not a valid cron expression"])
+        return make_config(schedule={"cron": "30 1 * * *"})
+
+    engine = FakeEngine(clock)
+    scheduler = CronScheduler(provider, MADRID, engine, clock)
+    await read_schedule(scheduler, clock)
+
+    # Edited into an invalid state hours before the first scheduled run: nothing will fire
+    broken = True
+    clock.limit = FIRST_DUE + timedelta(hours=3)
+    await run_until(scheduler, lambda: clock.now() >= FIRST_DUE + timedelta(hours=3))
+
+    assert engine.calls == []
+    assert stopped(scheduler, last_good=None) == (
+        "the copies have stopped: no good run since 2026-10-29 13:00; config.yaml is invalid, "
+        "so no scheduled run starts"
+    )

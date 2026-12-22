@@ -57,6 +57,22 @@ class RunHistory:
         records = self.list_runs(limit=1)
         return records[0] if records else None
 
+    def last_good(self) -> RunRecord | None:
+        """The newest run that really copied and ended with no failed folder.
+
+        A dry run copies nothing, and a stopped or aborted run did not finish. Warnings do not
+        count against a run. Read newest first and stopped at the first hit, since the health
+        check asks every half minute.
+        """
+        for path in sorted(self._dir.glob("*.json"), reverse=True):
+            try:
+                record = RunRecord.model_validate_json(path.read_text(encoding="utf-8"))
+            except ValueError:
+                continue
+            if record.outcome is RunOutcome.COMPLETED and not record.dry_run:
+                return record
+        return None
+
     def prune(self, keep_days: int) -> int:
         """Delete runs older than `keep_days`. Returns how many were removed.
 

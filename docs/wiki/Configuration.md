@@ -103,6 +103,7 @@ keys are an error, so a typo cannot be silently ignored. None of these keys has 
 schedule:
   cron: "30 2 * * 1"          # empty or null disables scheduled runs
   rsync_timeout: 3600         # seconds of rsync inactivity before a scheduled run gives up on a folder
+  unhealthy_after_hours: null # null follows the schedule; a number of hours; 0 never
 
 rsync:
   options: ["-a", "-v", "-z", "--partial", "--stats"]
@@ -150,6 +151,13 @@ A scheduled run that finds another run active is skipped with a warning, never q
 
 `rsync_timeout` becomes `--timeout` on scheduled runs only: a NAS that went to sleep cannot
 hold a run forever. Manual runs are left alone, since someone is watching them.
+
+`unhealthy_after_hours` decides when the container turns unhealthy because the copies have
+stopped. Left out, it follows the schedule: two hours after a scheduled run was due and no
+good run has started since the one before it, which is 26 hours for a nightly schedule. A
+number is that many hours since the last good run started, whatever the schedule. `0`
+switches the check off. [[Operations]] says what counts as a good run and what is not
+judged.
 
 ### rsync
 
@@ -291,6 +299,7 @@ Values outside these ranges are refused like any other mistake:
 |---|---|
 | `REMOTE_PORT` | 1 to 65535 |
 | `schedule.rsync_timeout` | 0 or more; 0 disables |
+| `schedule.unhealthy_after_hours` | 0 or more, or left out; 0 disables |
 | `truenas.cache_seconds` | 0 or more |
 | `history.keep_days` | 1 or more |
 | `history.max_log_bytes` | 1048576 (1 MiB) or more |

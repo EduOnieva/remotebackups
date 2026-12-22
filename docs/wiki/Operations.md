@@ -260,9 +260,36 @@ trusting it.
 
 ## Health
 
-`GET /healthz` answers 200 while the scheduler loop is alive and 503 otherwise; Docker's
-`HEALTHCHECK` calls it every 30 seconds. An unreachable destination is not a health failure:
-the Remote card shows it, with the ssh message, and the probe every five minutes notices
-when it is back. **Check now** runs the probe immediately. No probe runs while the tool's own
-run is going, since the run itself shows whether the destination answers; the card then says
-"not during a run" and keeps what it knew.
+`GET /healthz` answers 200 while the service does its job; Docker's `HEALTHCHECK` calls it
+every 30 seconds. It answers 503, and the container turns unhealthy, in two cases: the
+scheduler loop has died, or **the copies have stopped**.
+
+The copies have stopped when a scheduled run did not end well in time. By default the time
+follows the schedule: the container turns unhealthy two hours after a scheduled run was due,
+if no good run has started since the scheduled run before it. For a nightly schedule that
+is 26 hours after the last good run started; for the weekly default, a week and two hours.
+`schedule.unhealthy_after_hours` in `config.yaml` replaces that with a fixed number of hours
+since the last good run started, and `0` switches the check off.
+
+- **A good run** is a real run, not a dry run, that completed with no failed folder.
+  Warnings do not count against it. A stopped or an aborted run is not a good one. A run
+  started by hand counts like a scheduled one.
+- **Not judged:** an instance without a schedule; a container that has not reached its
+  first scheduled run since it started; and one that is copying right now, however long the
+  run takes.
+- **A paused schedule counts as stopped copies.** A pause that is forgotten is exactly a
+  silent stop, and the reason then says that the schedule is paused. The same holds for a
+  `config.yaml` that was edited into an invalid state: no scheduled run starts, and the
+  reason says so.
+- **The reason is in the answer:** `{"status": "degraded", "reasons": ["the copies have
+  stopped: the last good run started 2026-12-20 02:30"], ...}`. `/healthz` stays open
+  whatever login is set.
+- **Unhealthy is a mark.** Docker shows it and does nothing more; whatever restarts
+  unhealthy containers on your host will restart this one. A restart forgets a pause, and it
+  cancels no run, since the container is not judged while one is going.
+
+A destination that does not answer right now is still not a health failure: a sleeping NAS
+is normal. The Remote card shows it, with the ssh message, and the probe every five minutes
+notices when it is back. **Check now** runs the probe immediately. No probe runs while the
+tool's own run is going, since the run itself shows whether the destination answers; the
+card then says "not during a run" and keeps what it knew.

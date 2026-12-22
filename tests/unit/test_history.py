@@ -108,3 +108,40 @@ def test_reconcile_marks_running_runs_as_aborted(tmp_path: Path, clock: FakeCloc
     ]
     assert history.log_path(crashed.id).read_text().rstrip().endswith(ABORTED_LINE)
     assert history.get(finished.id) == finished
+
+
+def test_the_last_good_run_is_a_real_one_with_no_failed_folder(
+    tmp_path: Path, clock: FakeClock
+) -> None:
+    history = RunHistory(tmp_path, clock)
+    assert history.last_good() is None
+
+    good = record(history, clock)
+    for later in (
+        {"outcome": RunOutcome.COMPLETED_WITH_ERRORS},
+        {"outcome": RunOutcome.CANCELLED},
+        {"outcome": RunOutcome.FAILED},
+        {"outcome": RunOutcome.ABORTED},
+        {"outcome": RunOutcome.RUNNING},
+        {"dry_run": True},  # completed, and copied nothing
+    ):
+        clock.advance(60)
+        record(history, clock, **later)
+    (tmp_path / "20991231T000000Z-beef.json").write_text("not a record")
+
+    found = history.last_good()
+    assert found is not None and found.id == good.id
+
+    # A warning does not count against a run
+    clock.advance(60)
+    warned = record(
+        history,
+        clock,
+        folders=[
+            FolderResult(
+                name="docs", source="/data/docs", destination="/mnt/d", status=FolderStatus.WARNING
+            )
+        ],
+    )
+    found = history.last_good()
+    assert found is not None and found.id == warned.id

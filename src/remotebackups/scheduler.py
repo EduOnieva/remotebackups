@@ -9,7 +9,7 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
@@ -17,12 +17,16 @@ from croniter import croniter
 
 from remotebackups.clock import Clock
 from remotebackups.config import Config, ConfigError
+from remotebackups.config.schema import ScheduleConfig
 from remotebackups.sync import RunAlreadyActiveError, RunOptions, RunRecord, RunTrigger
 
 logger = logging.getLogger(__name__)
 
 CHUNK_SECONDS = 60.0
 IDLE_POLL_SECONDS = 60.0
+# How long after a scheduled run was due it may still end well before the copies count as
+# stopped, when schedule.unhealthy_after_hours follows the schedule
+OVERDUE_GRACE = timedelta(hours=2)
 
 
 class RunStarter(Protocol):
@@ -45,6 +49,10 @@ class CronScheduler:
         self._task: asyncio.Task[None] | None = None
         # The last configuration problem logged, so a broken file is reported once, not every minute
         self._config_problem: str | None = None
+        # For the health check: the last schedule that could be read, so a broken config.yaml
+        # does not hide a stop, and why the last run that came due did not start
+        self._schedule: ScheduleConfig | None = None
+        self._not_started: str | None = None
 
     @property
     def next_run_at(self) -> datetime | None:
@@ -89,7 +97,8 @@ class CronScheduler:
     def _read_cron(self) -> str | None:
         """The current expression, or None when scheduling is off or the file is broken."""
         try:
-            cron = self._config_provider().schedule.cron
+            self._schedule = self._config_provider().schedule
+            cron = self._schedule.cron
         except ConfigError as exc:
             if str(exc) != self._config_problem:
                 logger.error(
@@ -107,6 +116,7 @@ class CronScheduler:
         return result
 
     async def _fire(self) -> None:
+        self._not_started = None
         try:
             config = self._config_provider()
         except ConfigError as exc:
@@ -115,6 +125,7 @@ class CronScheduler:
         if config.schedule_paused:
             # Skipped, not deferred: resuming must never start a backup on the spot
             logger.warning("Scheduled run skipped: the schedule is paused from the UI")
+            self._not_started = "the schedule is paused from the UI"
             return
         try:
             timeout = config.schedule.rsync_timeout or None
@@ -127,3 +138,36 @@ class CronScheduler:
             logger.error("Scheduled run skipped, the configuration is invalid: %s", exc)
         else:
             logger.info("Scheduled run %s started", record.id)
+
+    def copies_stopped(
+        self, *, started_at: datetime, run_active: bool, last_good: datetime | None
+    ) -> str | None:
+        """Why the copies count as stopped, for /healthz; None while they do not.
+
+        `last_good` is when the newest good run started, `started_at` when this service did.
+        Not judged: an instance without a schedule, one that has not reached its first
+        scheduled run since it started, and one that is copying right now.
+        """
+        schedule = self._schedule
+        if schedule is None or schedule.cron is None or schedule.unhealthy_after_hours == 0:
+            return None
+        now = self._clock.now()
+        # Worked out from the schedule, not from a run that fired: with a broken config.yaml
+        # nothing fires, and that is a stop like any other
+        if run_active or now < self._next_after(schedule.cron, started_at):
+            return None
+        since = last_good or started_at
+        if schedule.unhealthy_after_hours is None:
+            # Follow the schedule: the run that was due after `since` had its time to end well
+            deadline = self._next_after(schedule.cron, since) + OVERDUE_GRACE
+        else:
+            deadline = since + timedelta(hours=schedule.unhealthy_after_hours)
+        if now <= deadline:
+            return None
+        when = f"{since.astimezone(self._tz):%Y-%m-%d %H:%M}"
+        what = f"the last good run started {when}" if last_good else f"no good run since {when}"
+        if self._config_problem is not None:
+            what += "; config.yaml is invalid, so no scheduled run starts"
+        elif self._not_started is not None:
+            what += f"; {self._not_started}"
+        return f"the copies have stopped: {what}"

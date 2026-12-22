@@ -15,6 +15,9 @@ schedule:
                               # schedule until the container restarts
   rsync_timeout: 3600         # seconds of rsync inactivity before a scheduled run gives up on
                               # a folder. 0 disables. Manual runs never time out
+  # unhealthy_after_hours: 26 # the container turns unhealthy when the last good run started
+                              # longer ago. Unset: it follows the schedule, two hours after a
+                              # scheduled run was due and did not end well. 0: never
 
 rsync:
   options: ["-a", "-v", "-z", "--partial", "--stats"]   # base flags; --delete, --timeout and --dry-run are decided per run
