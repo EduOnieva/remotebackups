@@ -171,7 +171,7 @@ folder and this same line.
 | Tag | Follows |
 |---|---|
 | `latest` | the `main` branch, which moves at releases |
-| `2.10` | that release; `2` is the newest `2.x` |
+| `2.11` | that release; `2` is the newest `2.x` |
 | `develop` | the `develop` branch, where changes land first |
 
 Published on Docker Hub (`eduonieva/remotebackups`) and GHCR (`ghcr.io/eduonieva/remotebackups`)
