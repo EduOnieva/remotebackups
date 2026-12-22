@@ -2,23 +2,22 @@
  
 Scheduled rsync backups of folders to another host over SSH, with a web page. Python 3.13, FastAPI + uvicorn, pydantic, croniter, a page in plain JavaScript. One Docker image (Alpine), public on Docker Hub and GHCR. The repository is **public**, and so is this file: it is in git since 7 December 2026.
  
-## Current work: the proposals
+## Current work: release 3.0
  
-- **Status on 7 December 2026:** all ten items are done or declined (each has its dated line in the file), together with the fixes A to E found that day and the browser tests. They are on `develop`, not released yet. The rules below hold for any item added later.
-- `docs/proposed-changes.md` holds ten proposals. They came out of planning a three-machine deployment in November and December 2026. Read the file in full before you work on any of them.
-- They are proposals, not orders. For each one Eduardo says yes, no, or gives it another shape. Items 4 and 9, and the "optional" parts of items 1 and 6, are marked "to decide": they need his decision **before** any code.
-- Work **one item at a time**. At the end of an item: `make check` passes, the changelog's "Unreleased" section says what changed, then **stop and report**, with the diff and the commit message you propose. Do not commit before his yes, and do not start the next item without his word.
-- The file's "Tried" lines were run on the dates it gives, outside this repository. Run a check again here before you rely on it: versions move.
-- The file names source lines as they were at commit `390f632` (release 2.9). After any change here, find the place by its text, not by its number.
-- If the file and the code disagree, or something is not said: **ask**. Do not guess, and do not fill a gap with a design of your own without saying so.
-- When an item is done or declined, write one line under its heading that says so, with the date. The file must stay a true list of what is open.
+- **The plan is `docs/plan-3.0.md`.** It was written on 22 December 2026, after release 2.11, and Eduardo decided every point in it that day. It holds ten steps in their order; each says what was found, what is built, the files and the tests. Read it in full before you work on any step.
+- Work **one step at a time**, in the plan's order. Before a step, say in a few lines what you are about to build; where the plan says "open", settle that point with him first. At the end of a step: `make check` passes, the changelog's "Unreleased" section says what changed, then **stop and report**, with the diff and the commit message you propose. Do not commit before his yes, and do not start the next step without his word.
+- **Nothing of 3.0 is pushed or tagged before all of it is done.** Every push to `develop` publishes the `develop` image, and a half-moved set of settings must not go out.
+- The plan's "Tried" and "Read" lines carry their date. Run a check again here before you rely on it: versions move.
+- If the plan and the code disagree, or something is not said: **ask**. Do not guess, and do not fill a gap with a design of your own without saying so.
+- When a step is done, write one line under its heading that says so, with the date. The file must stay a true list of what is open.
+- `docs/proposed-changes.md` is the record of the work before: ten proposals of December 2026, all done or declined and released as 2.10. Release 2.11 added the mirror setting, the container without `DAC_OVERRIDE` and the sign-in.
  
 ## Check the set-up first
  
 Eduardo asked for this: steps he does by hand can slip his mind. At the start of every session look at these two things before anything else, and tell him what is missing. If all is in place, say so in one line and go on.
  
-- `docs/proposed-changes.md` exists. If it does not: stop. It was never copied into the repository. `TOREAD.md` says how; if that page is not here either, ask him for the folder this file came from.
-- Git must not see `TOREAD.md` if it lies in the top folder: `git check-ignore -q TOREAD.md` succeeds. If it fails, tell him, and add that name to `.git/info/exclude` once he says yes.
+- `docs/plan-3.0.md` exists. If it does not: stop and tell him. The file is not in git, so a fresh copy of the repository does not have it; do not write a new plan from what you remember.
+- Git must not see `docs/plan-3.0.md`, nor `TOREAD.md` if it lies in the top folder: `git check-ignore -q <name>` succeeds for each. If it fails, tell him, and add that name to `.git/info/exclude` once he says yes.
  
 ## Commands
  
@@ -133,7 +132,7 @@ docs/wiki/      the guides (pushed to the GitHub wiki by hand)
 - Commits end with a `Co-Authored-By: Claude <model> <noreply@anthropic.com>` line (decided on 7 December 2026). No "Generated with Claude" in PRs unless he says otherwise.
 - Push over SSH, `git push git@github.com:EduOnieva/remotebackups.git <branch>`: the HTTPS token of this laptop lacks the `workflow` scope, so GitHub refuses a push that touches `.github/workflows/`.
 - Never stage or commit `TOREAD.md` or anything under `.claude/`. They are the owner's own files. Do not edit `TOREAD.md`. This `CLAUDE.md` is in git: change it only when he asks.
-- `docs/proposed-changes.md` stays out of git for now: it is in `.git/info/exclude`, like `TOREAD.md` and his screenshot (decided on 7 December 2026).
+- `docs/proposed-changes.md` and `docs/plan-3.0.md` stay out of git: they are in `.git/info/exclude`, like `TOREAD.md` and his screenshot (decided on 7 and on 22 December 2026).
 - Versions have two parts (`2.9`, `2.10`). `docs/wiki/Development.md` has the release steps.
  
 ## Privacy
