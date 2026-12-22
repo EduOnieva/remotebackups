@@ -358,6 +358,24 @@ async def test_retention_follows_the_configuration_of_each_run(
     assert not history.log_path(ten_days_old.id).exists()
 
 
+async def test_a_stop_in_the_moment_a_folders_rsync_is_started_is_not_lost(
+    engine: SyncEngine, fake_bin: FakeBinaries
+) -> None:
+    fake_bin.configure(rsync_mode="hang")
+    going = await engine.start(RunTrigger.MANUAL, RunOptions())
+    # The first turn of the loop in which the folder is marked as running: its rsync is being
+    # started, and the engine has no handle on the process yet
+    while going.current_folder is None:
+        await asyncio.sleep(0)
+
+    async with asyncio.timeout(10):
+        finished = await engine.cancel("test")
+
+    assert finished is not None and finished.outcome is RunOutcome.CANCELLED
+    assert [f.status for f in finished.folders] == [FolderStatus.CANCELLED, FolderStatus.SKIPPED]
+    assert engine.state is RunState.IDLE
+
+
 async def test_wait_and_cancel_when_idle(engine: SyncEngine) -> None:
     assert await engine.wait() is None
     assert await engine.cancel() is None

@@ -44,6 +44,20 @@ async def test_cancel_escalates_to_sigkill(fake_bin: FakeBinaries) -> None:
     assert await task == -9
 
 
+async def test_a_stop_while_the_process_is_being_started_still_stops_it(
+    fake_bin: FakeBinaries,
+) -> None:
+    lines: list[str] = []
+    runner = ProcessRunner(lines.append, grace_seconds=5)
+    task = asyncio.create_task(runner.run(["rsync"], env_with(FAKE_RSYNC_MODE="hang")))
+    await asyncio.sleep(0)  # run() has begun to start the process and has no handle on it yet
+
+    await runner.cancel()
+
+    async with asyncio.timeout(10):
+        assert await task in (20, -15), "stopped by SIGTERM, before or after its handler was set"
+
+
 async def test_cancel_without_a_process_is_a_no_op(fake_bin: FakeBinaries) -> None:
     runner = ProcessRunner(lambda _: None)
     await runner.cancel()

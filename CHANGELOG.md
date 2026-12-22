@@ -26,6 +26,7 @@
 
 ### Fixed
 - The Remote card said "Reachable: no" in the middle of a working run when the destination's key is limited with `rrsync`. `rrsync` holds a lock on the key's folder during a transfer and refuses everything else meanwhile, the check command included, in every version from 3.2.7 to 3.5.2. The check every five minutes is now left out while the tool's own run is going, **Check now** is greyed then (`POST /api/remote/check` answers 409), and the card says "not during a run". A refusal by that lock at any other time, such as another machine's transfer into the same folder, counts as reachable: "login works; rrsync is busy with another transfer". The Destinations page explains the lock and names `-no-lock`.
+- A stop that arrived in the instant a folder's rsync was being started was lost: rsync copied that folder to its end, the stop call waited for it, and the page showed "Stopping…" with no way to stop it again. On `docker stop` the container was then killed when the grace period ended. The fault was in every 2.x release. The stop now reaches the process as soon as it exists.
 
 ## 2.11 - 2026-12-22
 

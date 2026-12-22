@@ -23,9 +23,13 @@ class ProcessRunner:
         self._on_line = on_line
         self._grace = grace_seconds
         self._process: asyncio.subprocess.Process | None = None
+        # A stop that came while the process was being started, when there was none to signal
+        self._stop_asked = False
 
     async def run(self, argv: list[str], env: dict[str, str]) -> int:
         """Run to completion and return the exit code (negative when killed by a signal)."""
+        # Only a stop that comes during this start counts; one from before it is over
+        self._stop_asked = False
         self._process = await asyncio.create_subprocess_exec(
             *argv,
             stdout=asyncio.subprocess.PIPE,
@@ -37,6 +41,8 @@ class ProcessRunner:
         )
         assert self._process.stdout is not None
         try:
+            if self._stop_asked:
+                await self._stop(self._process)
             while True:
                 raw = await self._process.stdout.readline()
                 if not raw:
@@ -47,10 +53,16 @@ class ProcessRunner:
             self._process = None
 
     async def cancel(self) -> None:
-        """SIGTERM the process group, escalate to SIGKILL after the grace period."""
+        """SIGTERM the process group, escalate to SIGKILL after the grace period. A process
+        that is still being started is stopped by run() as soon as it is there."""
         process = self._process
-        if process is None or process.returncode is not None:
+        if process is None:
+            self._stop_asked = True
             return
+        if process.returncode is None:
+            await self._stop(process)
+
+    async def _stop(self, process: asyncio.subprocess.Process) -> None:
         self._signal_group(process, signal.SIGTERM)
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(process.wait(), self._grace)
