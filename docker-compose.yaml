@@ -40,6 +40,14 @@ services:
       # - TRUENAS_API_KEY=                # enables the TrueNAS card when the destination is a TrueNAS
       # - TRUENAS_POOL_ALIASES=tank:disk-0
       # - SSH_PASSWORD=                   # password auth instead of a key (not recommended)
+      # Sign in with an OpenID Connect provider such as Authentik (wiki: Networking). All four
+      # together; the secret as a file. WEB_READ_TOKEN is for a dashboard card: it reads the status
+      # - OIDC_ISSUER=https://auth.example.net/application/o/remotebackups/
+      # - OIDC_CLIENT_ID=remotebackups
+      # - FILE__OIDC_CLIENT_SECRET=/run/secrets/oidc_client_secret
+      # - WEB_PUBLIC_URL=https://backups.example.net
+      # - FILE__WEB_TOKEN=/run/secrets/web_token            # the way in when the provider is down
+      # - FILE__WEB_READ_TOKEN=/run/secrets/web_read_token
     logging:
       driver: json-file
       options:

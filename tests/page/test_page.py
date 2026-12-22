@@ -12,6 +12,7 @@ from remotebackups.config.paused import Pauses
 from remotebackups.config.schema import NotifyConfig, Ownership
 from remotebackups.sync import RunOptions
 from remotebackups.truenas.service import TrueNASDetails
+from tests.fakes.oidc import FakeProvider
 from tests.fakes.web import WEB_TOKEN, Harness, wait_until
 
 pytestmark = pytest.mark.page
@@ -307,3 +308,46 @@ def test_with_a_token_the_page_asks_once_and_then_streams_the_log(
 
     page.reload()
     expect(page.locator("#state")).to_have_text("Running")
+
+
+def test_a_visitor_signs_in_at_the_provider_and_signs_out(
+    page: Page, signed_server: str, provider: FakeProvider
+) -> None:
+    # Straight to the provider and back, without a stop at the login page
+    page.goto(signed_server)
+    expect(page).to_have_url(f"{signed_server}/")
+    expect(page.locator("#state")).to_have_text("No run yet")
+    expect(page.locator("#who")).to_have_text("alex")
+
+    page.locator("#sign-out").click()
+    expect(page).to_have_url(f"{signed_server}/login")
+    expect(page.locator("#sign-in")).to_be_visible()
+    expect(page.locator("#token")).to_be_visible()
+    assert page.request.get(f"{signed_server}/api/status").status == 401
+
+    page.locator("#sign-in").click()
+    expect(page).to_have_url(f"{signed_server}/")
+    expect(page.locator("#who")).to_have_text("alex")
+
+
+def test_with_the_provider_down_the_token_is_the_way_in(
+    page: Page, signed_server: str, provider: FakeProvider
+) -> None:
+    provider.down = True
+    page.goto(signed_server)
+
+    expect(page).to_have_url(f"{signed_server}/login?problem=provider")
+    expect(page.locator("#sign-in-problem")).to_contain_text("did not answer as expected")
+    page.locator("#token").fill(WEB_TOKEN)
+    page.get_by_role("button", name="Log in").click()
+
+    expect(page).to_have_url(f"{signed_server}/")
+    expect(page.locator("#who")).to_have_text("token")
+    expect(page.locator("#sign-out")).to_be_visible()
+
+
+def test_without_a_login_there_is_no_name_and_no_sign_out(page: Page, server: str) -> None:
+    page.goto(server)
+    expect(page.locator("#state")).to_have_text("No run yet")
+    expect(page.locator("#who")).to_be_hidden()
+    expect(page.locator("#sign-out")).to_be_hidden()

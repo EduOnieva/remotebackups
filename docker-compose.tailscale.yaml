@@ -74,6 +74,11 @@ services:
       # - SCHEDULED_RSYNC_TIMEOUT=3600
       # - TRUENAS_API_KEY=
       # - TRUENAS_POOL_ALIASES=tank:disk-0
+      # Sign in with an OpenID Connect provider such as Authentik (wiki: Networking); all four together
+      # - OIDC_ISSUER=https://auth.example.net/application/o/remotebackups/
+      # - OIDC_CLIENT_ID=remotebackups
+      # - FILE__OIDC_CLIENT_SECRET=/run/secrets/oidc_client_secret
+      # - WEB_PUBLIC_URL=https://remotebackups.your-tailnet.ts.net
     logging:
       driver: json-file
       options:

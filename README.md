@@ -24,6 +24,9 @@ through Tailscale, or a machine on your LAN.
 - **A message when it matters.** Optional: a webhook (ntfy, Gotify, Apprise API, Home
   Assistant) gets a message when a run fails or the destination stays unreachable, and again
   when things are fine.
+- **Sign in with your own provider.** Optional: with an OpenID Connect provider such as
+  Authentik set, the page sends you there to sign in and shows who is in. A read-only token
+  lets a dashboard card read the status and nothing else.
 - **Safe defaults.** Key authentication, host keys pinned on first use, rsync and ssh never
   see the application's secrets, and `--delete` is never part of a scheduled run unless a
   folder asks for it with `mirror: true`. The compose
@@ -189,12 +192,17 @@ under Compose's `secrets:`.
 | `NOTIFY_URL` | | A webhook that gets a message when a backup fails, when the destination stays unreachable, and when either is fine again; ntfy, Gotify, Apprise API, Home Assistant (wiki: Operations) |
 | `NOTIFY_NAME` | `remotebackups` | This instance's name at the start of each message |
 | `WEB_TOKEN` | | A second lock: when set, the page and every `/api` call want this token (16 characters or more); `/healthz` stays open. Prefer `FILE__WEB_TOKEN` |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `WEB_PUBLIC_URL` | | Sign in with an OpenID Connect provider such as Authentik: all four together. The issuer's address, the client's id and secret (prefer `FILE__OIDC_CLIENT_SECRET`), and the page's own address, such as `https://backups.example.net` (wiki: Networking) |
+| `OIDC_SESSION_HOURS` | `12` | How long a sign-in lasts |
+| `OIDC_GROUP` | | Only members of this group of the provider may enter |
+| `WEB_SESSION_SECRET` | | The key that signs the sign-in's cookie, 32 characters or more. Unset, a restart signs everyone out |
+| `WEB_READ_TOKEN` | | A second token for a dashboard card: it reads `/api/status` and `/api/pool_status` and nothing else |
 | `WEB_HOST` | every address | Only needed in a shared network namespace (the Tailscale sidecar, `network_mode: host`): the one address the UI listens on |
 | `WEB_PORT` | `8080` | Only needed when another service in the same network namespace uses 8080 |
 | `TZ` | `Etc/UTC` | Schedule and log timestamps |
 | `LOG_LEVEL` | `INFO` | `DEBUG` \| `INFO` \| `WARNING` \| `ERROR`: how much the application logs to stderr |
 | `CONFIG_DIR`, `RUNTIME_DIR`, `SECRETS_DIR` | `/config`, `/run/remotebackups`, `/run/secrets` | Where the state, the runtime files and the key live; only for unusual layouts |
-| `FILE__<VAR>` | | Read `<VAR>` from a file instead of the environment; the recommended way to pass `TRUENAS_API_KEY`, `SSH_PASSWORD`, `NOTIFY_URL` and `WEB_TOKEN` |
+| `FILE__<VAR>` | | Read `<VAR>` from a file instead of the environment; the recommended way to pass `TRUENAS_API_KEY`, `SSH_PASSWORD`, `NOTIFY_URL`, `WEB_TOKEN`, `WEB_READ_TOKEN` and `OIDC_CLIENT_SECRET` |
 
 ### config.yaml
 
@@ -284,10 +292,15 @@ The endpoints most people use:
 | `POST /api/runs/current/cancel` | Stop the active run |
 | `GET /api/pool_status` | `{"sync_errors": N, "alerts": M, "<pool>": "X TB"}` for dashboards, the v1 shape |
 
-The UI has no accounts. Keep it where only you can reach it: on your tailnet (the Tailscale
-compose file does exactly that), on your LAN, or behind your reverse proxy's authentication.
-`WEB_TOKEN` adds a lock on top: the page asks for it once per browser session, and scripts
-send it as `Authorization: Bearer <token>`.
+The UI keeps no accounts of its own. Keep it where only you can reach it: on your tailnet
+(the Tailscale compose file does exactly that), on your LAN, or behind your reverse proxy.
+Three optional locks go on top. `WEB_TOKEN`: the page asks for it once per browser session,
+and scripts send it as `Authorization: Bearer <token>`. A sign-in with an OpenID Connect
+provider such as Authentik (`OIDC_ISSUER` and its three companions): the page sends you to
+the provider and back. `WEB_READ_TOKEN`: a Bearer token for a dashboard card that reads
+`/api/status` and `/api/pool_status` and nothing else. The wiki's
+[Networking](https://github.com/EduOnieva/remotebackups/wiki/Networking) page has the
+Authentik example.
 `POST`, `PUT` and `DELETE` calls must carry `Content-Type: application/json` and come from the
 page's own origin, so a page on another site cannot start or stop a run through your browser;
 from a script, add the header: `curl -X POST -H 'Content-Type: application/json' host:8080/api/runs`.

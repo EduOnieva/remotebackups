@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 from httpx import AsyncClient
 
-from remotebackups.app import Application, WebStartError
+from remotebackups.app import Application, WebStartError, sign_in_settings
 from remotebackups.cli import main
 from remotebackups.config import ConfigError, EnvSettings
 from remotebackups.config.paused import Pauses
@@ -307,3 +307,25 @@ async def test_startup_forgets_folders_paused_before_the_restart(
     assert not paths.pauses_file.exists()
     assert "Folders paused before the restart run again: docs" in caplog.text
     assert "The schedule paused before the restart is active again" in caplog.text
+
+
+def test_the_sign_in_settings_come_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    assert sign_in_settings(EnvSettings()) is None
+
+    secret = tmp_path / "oidc_client_secret"
+    secret.write_text("a-client-secret\n")
+    monkeypatch.setenv("OIDC_ISSUER", "https://auth.example/application/o/remotebackups/")
+    monkeypatch.setenv("OIDC_CLIENT_ID", "remotebackups")
+    monkeypatch.setenv("FILE__OIDC_CLIENT_SECRET", str(secret))
+    monkeypatch.setenv("WEB_PUBLIC_URL", "https://backups.example/")
+    monkeypatch.setenv("OIDC_SESSION_HOURS", "2")
+    monkeypatch.setenv("OIDC_GROUP", "backup-admins")
+    settings = sign_in_settings(EnvSettings())
+
+    assert settings is not None
+    assert settings.client_secret == "a-client-secret"
+    assert settings.redirect_uri == "https://backups.example/login/callback"
+    assert settings.https is True
+    assert (settings.session_hours, settings.group) == (2, "backup-admins")

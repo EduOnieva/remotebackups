@@ -179,6 +179,51 @@ A single run produced more than `history.max_log_bytes` of rsync output, typical
 listing millions of files. Raise the cap, or drop `-v` from `rsync.options` and read the
 `--stats` summary instead.
 
+## Signing in
+
+The login page says in one sentence why a sign-in failed; the container log has the detail
+in a line that starts with `Sign-in refused: via=provider`.
+
+**`environment: the sign-in needs OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, WEB_PUBLIC_URL together`** (exit 2)
+Only some of the four are set; the line names the missing ones. Set all, or none.
+
+**`reason=invalid_request: The request is otherwise malformed`**
+The provider refused the request. With Authentik, its own log says why; the usual cause is
+a provider without the *Authorization Code* grant type, as one created through its API has.
+
+**`reason=mismatching_issuer`**, or the login page says the provider did not answer as expected
+`OIDC_ISSUER` is not the `issuer` of the provider's discovery document. Open
+`<OIDC_ISSUER>.well-known/openid-configuration` and copy `issuer` exactly; Authentik's ends
+with a slash. `ConnectError` or `HTTPStatusError` in the log line instead means the
+container cannot reach that address: it must resolve and answer from inside the container.
+
+**`reason=the provider signs ID tokens with the client secret (HS256)`**
+The provider has no signing key. In Authentik, select a certificate as the provider's
+*Signing Key*, then restart this container.
+
+**`reason=invalid_grant`** or **`invalid_client`**
+The provider refused the code or the client: a wrong `OIDC_CLIENT_SECRET` (a
+`FILE__OIDC_CLIENT_SECRET` whose file holds more than the secret), or a redirect URI that is
+not exactly `<WEB_PUBLIC_URL>/login/callback` on the provider's side.
+
+**`reason=mismatching_state`**
+The way back arrived in a browser that did not start the sign-in, or more than an hour
+later, or cookies are blocked for the page. Start again from the page.
+
+**`reason=invalid_claim` or `bad_signature` or `expired_token`**
+The ID token failed a check. `iss`: see the issuer above. `expired_token` with a healthy
+provider: the clock of one of the two machines is off by more than two minutes.
+
+**`reason=not a member of group ...`**
+`OIDC_GROUP` names a group the person is not in, or the provider sends no `groups` claim:
+with Authentik it comes with the `profile` scope.
+
+**`the read-only token only opens GET /api/status and /api/pool_status`** (403)
+`WEB_READ_TOKEN` was sent to another call. Use `WEB_TOKEN` for a script that needs more.
+
+**Everyone is signed out after a restart**
+Expected without `WEB_SESSION_SECRET`; see [[Networking]].
+
 ## The UI
 
 **`cross-site request refused`** or **`state changes need Content-Type: application/json`**

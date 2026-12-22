@@ -1,7 +1,8 @@
 # Security
 
-remotebackups holds an SSH private key and starts rsync with it. Its web UI has no accounts:
-it is open, or locked with one shared token (`WEB_TOKEN`). The README says where to keep the
+remotebackups holds an SSH private key and starts rsync with it. Its web UI keeps no accounts
+of its own: it is open, or locked with one shared token (`WEB_TOKEN`), with a sign-in at your
+own OpenID Connect provider, or both. The README says where to keep the
 UI (your tailnet, your LAN or behind your proxy's authentication); a report that assumes the
 UI is on the open internet is still welcome.
 

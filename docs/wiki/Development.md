@@ -40,7 +40,7 @@ src/remotebackups/
                   log.py (the per-run log with its cap), stats.py (--stats parsing), exit_codes.py
   truenas/        client.py (the DDP WebSocket call, blocking), service.py (cache, de-duplicated warnings),
                   models.py (pools and alerts as the UI shows them)
-  web/            app.py, api.py, auth.py (the optional WEB_TOKEN), health.py, pages.py, sse.py,
+  web/            app.py, api.py, auth.py (the tokens and the guard), oidc.py (the sign-in), health.py, pages.py, sse.py,
                   schemas.py, services.py (the protocols the web layer needs), static/ (app.js,
                   login.js, app.css, favicon.svg), templates/ (index.html, login.html)
 tests/

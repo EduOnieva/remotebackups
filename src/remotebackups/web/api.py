@@ -31,6 +31,7 @@ from remotebackups.web.schemas import (
     RunSummary,
     ScheduleInfo,
     ScheduleUpdate,
+    SignedInInfo,
     StatusResponse,
 )
 from remotebackups.web.services import RemoteStatusLike, Services
@@ -101,6 +102,8 @@ async def status(request: Request) -> StatusResponse:
     svc = services(request)
     config = svc.config_provider()
     current = svc.engine.current
+    # Set by the guard in web/auth.py; absent when no login is set up
+    who = getattr(request.state, "signed_in", None)
     return StatusResponse(
         state=svc.engine.state,
         current_run=RunSummary.from_record(current) if current else None,
@@ -116,6 +119,7 @@ async def status(request: Request) -> StatusResponse:
         clock=config.ui.clock,
         version=svc.version,
         started_at=svc.started_at,
+        signed_in=SignedInInfo(name=who.name, via=who.via) if who is not None else None,
     )
 
 

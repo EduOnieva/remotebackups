@@ -16,8 +16,11 @@ classifiers = [
     "Topic :: System :: Archiving :: Backup",
 ]
 dependencies = [
+    "authlib==1.10.0",
     "croniter==7.0.0",
     "fastapi==0.165.0",
+    "httpx2==2.18.1",
+    "itsdangerous==2.2.0",
     "jinja2==3.1.6",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.3",

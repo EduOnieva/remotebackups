@@ -8,10 +8,10 @@ import ipaddress
 import os
 import shlex
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic.fields import FieldInfo
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
@@ -21,6 +21,10 @@ LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 FILE_PREFIX = "FILE__"
 # The page's lock against guessing: anything shorter is a password, not a token
 MIN_TOKEN_LENGTH = 16
+# The key that signs the session cookie of a sign-in
+MIN_SESSION_SECRET_LENGTH = 32
+# The sign-in with an OpenID Connect provider is on when all of these are set, off with none
+OIDC_REQUIRED = ("oidc_issuer", "oidc_client_id", "oidc_client_secret", "web_public_url")
 
 
 class FileEnvSource(PydanticBaseSettingsSource):
@@ -61,6 +65,18 @@ class EnvSettings(BaseSettings):
     web_port: int = Field(8080, ge=0, le=65535)  # 0 lets the OS pick a port
     # Unset: no login, as before. Set: the page and the API want it (web/auth.py)
     web_token: SecretStr | None = None
+    # A second token for dashboards: it reads the status and nothing else (web/auth.py)
+    web_read_token: SecretStr | None = None
+    # Sign-in with an OpenID Connect provider (web/oidc.py); the rest comes from its discovery
+    oidc_issuer: str | None = None
+    oidc_client_id: str | None = None
+    oidc_client_secret: SecretStr | None = None
+    # The page's address as the browser knows it: behind a proxy the tool cannot see it
+    web_public_url: str | None = None
+    oidc_session_hours: int = Field(12, ge=1)
+    oidc_group: str | None = None
+    # Unset: a new key at every start, so a restart signs everyone out
+    web_session_secret: SecretStr | None = None
     log_level: str = "INFO"
     tz: str = "Etc/UTC"
 
@@ -107,7 +123,7 @@ class EnvSettings(BaseSettings):
         except ValueError as exc:
             raise ValueError("must be an IPv4 or IPv6 address, such as 127.0.0.1 or ::") from exc
 
-    @field_validator("web_token")
+    @field_validator("web_token", "web_read_token")
     @classmethod
     def long_enough(cls, value: SecretStr | None) -> SecretStr | None:
         if value is not None and len(value.get_secret_value().strip()) < MIN_TOKEN_LENGTH:
@@ -116,6 +132,48 @@ class EnvSettings(BaseSettings):
                 "`openssl rand -hex 24`"
             )
         return value
+
+    @field_validator("web_session_secret")
+    @classmethod
+    def a_real_key(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value().strip()) < MIN_SESSION_SECRET_LENGTH:
+            raise ValueError(
+                f"must be at least {MIN_SESSION_SECRET_LENGTH} characters, such as the output "
+                "of `openssl rand -hex 32`"
+            )
+        return value
+
+    @field_validator("oidc_issuer", "web_public_url")
+    @classmethod
+    def http_url(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip().startswith(("http://", "https://")):
+            raise ValueError("must start with http:// or https://")
+        return value.strip() if value is not None else None
+
+    @model_validator(mode="after")
+    def sign_in_is_whole(self) -> Self:
+        given = [name for name in OIDC_REQUIRED if getattr(self, name) is not None]
+        if given and len(given) < len(OIDC_REQUIRED):
+            missing = ", ".join(n.upper() for n in OIDC_REQUIRED if n not in given)
+            raise ValueError(
+                f"the sign-in needs {', '.join(n.upper() for n in OIDC_REQUIRED)} together; "
+                f"not set: {missing}"
+            )
+        if self.web_read_token is not None:
+            if self.web_token is None and not given:
+                raise ValueError(
+                    "WEB_READ_TOKEN is set but neither WEB_TOKEN nor the sign-in is: nothing "
+                    "is locked, so the token would mean nothing"
+                )
+            if self.web_token is not None and (
+                self.web_read_token.get_secret_value() == self.web_token.get_secret_value()
+            ):
+                raise ValueError("WEB_READ_TOKEN must differ from WEB_TOKEN")
+        return self
+
+    @property
+    def sign_in_enabled(self) -> bool:
+        return self.oidc_issuer is not None
 
     @field_validator("log_level")
     @classmethod

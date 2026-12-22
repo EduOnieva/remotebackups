@@ -61,9 +61,11 @@ services:
 
 ## Who can reach the UI
 
-The UI has no accounts. It starts and stops backups, deletes history and shows your paths,
-so it belongs where only you can reach it: on the tailnet, on the LAN, or behind a reverse
-proxy that authenticates. Do not publish port 8080 on a public address.
+The UI keeps no accounts of its own. It starts and stops backups, deletes history and shows
+your paths, so it belongs where only you can reach it: on the tailnet, on the LAN, or behind
+a reverse proxy. Do not publish port 8080 on a public address. Three optional locks go on
+top, alone or together: `WEB_TOKEN`, a sign-in with your own OpenID Connect provider, and a
+read-only token for dashboards. With none set, the page is open to whoever reaches it.
 
 `WEB_TOKEN` is a second lock, not a reason to publish the port. When it is set, everything
 wants the token except `/healthz` (Docker's own check), the page's static files and the
@@ -77,7 +79,95 @@ login page:
 - **Choosing it:** 16 characters or more, for example `openssl rand -hex 24`, passed as
   `FILE__WEB_TOKEN` so it is not in `docker inspect`. Changing it logs every browser out.
 
-The token also blocks a trick the origin check below cannot: a hostile page that makes its
+## Signing in with an OpenID Connect provider
+
+With a provider such as Authentik set, a person who opens the page is sent to the provider,
+signs in there and comes back. No proxy lines and no extra container: the tool does it.
+
+```yaml
+    environment:
+      - OIDC_ISSUER=https://auth.example.net/application/o/remotebackups/
+      - OIDC_CLIENT_ID=remotebackups
+      - FILE__OIDC_CLIENT_SECRET=/run/secrets/oidc_client_secret
+      - WEB_PUBLIC_URL=https://backups.example.net
+      - FILE__WEB_TOKEN=/run/secrets/web_token             # optional: the way in when the provider is down
+      - FILE__WEB_READ_TOKEN=/run/secrets/web_read_token   # optional: for a dashboard card
+    volumes:
+      - /srv/secrets/remotebackups:/run/secrets:ro         # or Compose's own secrets:
+```
+
+The four first lines go together; with only some of them the container does not start and
+says which is missing. `OIDC_SESSION_HOURS` (12), `OIDC_GROUP` and `WEB_SESSION_SECRET` are
+optional; [[Configuration]] describes each.
+
+- **`WEB_PUBLIC_URL` is the address in your browser,** not what the container sees. Behind
+  a proxy that ends HTTPS the tool is called with plain HTTP, so the way back from the
+  provider, `<WEB_PUBLIC_URL>/login/callback`, and the `Secure` flag of the cookie are taken
+  from this setting alone.
+- **The checks** of a sign-in are done by the Authlib library, not by code of this project:
+  state, nonce, PKCE (S256), and the ID token's signature, issuer, audience and expiry.
+- **The session** lives in your browser, as a signed cookie: `HttpOnly`, `SameSite=Lax`, and
+  `Secure` over HTTPS. It holds your name and when the login ends, never a token of the
+  provider. Nothing is written to disk or kept in memory, so a read-only container needs
+  nothing more. A login lasts `OIDC_SESSION_HOURS`, counted from the sign-in.
+- **At a restart** everyone is signed out, because the key that signs the cookie is made at
+  each start; the next visit goes through the provider, usually without a password. Set
+  `WEB_SESSION_SECRET` (as `FILE__WEB_SESSION_SECRET`, `openssl rand -hex 32`) to keep logins
+  across restarts.
+- **When the provider is down,** open `<page>/login`: it has the token field beside the
+  **Sign in** button, so `WEB_TOKEN` is the way in. You also land there, with the reason,
+  when a sign-in fails. Without `WEB_TOKEN` there is no way in until the provider is back;
+  backups go on regardless, since the provider is asked only when somebody signs in.
+- **Sign out** in the page's header ends the login in this tool. The provider's own session
+  stays, so **Sign in** lets you back in without a password.
+- **Who was in:** the container log has one line for each sign-in and each refusal, such as
+  `Sign-in: user=alex via=provider` and `Sign-in refused: via=provider user=alex reason=not a
+  member of group backup-admins`. A token names nobody, so its first use after a start is
+  logged instead (`In use since this start: via=read token`), and so is every refusal.
+- **After a change on the provider's side** (another signing key, other addresses), restart
+  the container: it reads the provider's discovery document once per start.
+
+### Authentik
+
+Tried with Authentik 2026.11.1 on 22 December 2026. One application and one provider per
+instance of this tool:
+
+1. *Applications → Providers → Create*, type **OAuth2/OpenID Provider**.
+   - **Client type:** Confidential. Copy the **Client ID** and the **Client Secret**.
+   - **Redirect URIs:** one entry, matching mode *Strict*:
+     `https://backups.example.net/login/callback`.
+   - **Signing Key:** select a certificate, such as *authentik Self-signed Certificate*.
+     Without one Authentik signs with the client secret (HS256), and the tool refuses the
+     sign-in and says so.
+   - **Grant types:** *Authorization Code* must be among them. A provider created through
+     Authentik's API has none, and every sign-in then ends with `invalid_request`.
+   - **Scopes** (under *Advanced protocol settings*): `openid`, `profile` and `email`; the
+     user's groups come in `profile`. Leave **Include claims in id_token** on and **Issuer
+     mode** at "Each provider has a different issuer".
+2. *Applications → Applications → Create*, pick that provider. The application's **slug** is
+   part of the issuer: `OIDC_ISSUER=https://<authentik>/application/o/<slug>/`, with the
+   slash at the end, exactly as `<that address>.well-known/openid-configuration` shows it
+   under `issuer`.
+3. **Who may enter:** bind a group to the application (its *Policy / Group / User Bindings*
+   tab). A person outside it gets Authentik's own "Access denied" page and never comes back
+   to the tool. That is one place to manage it; `OIDC_GROUP` does the same on the tool's
+   side and is not needed then.
+
+Authentik builds its addresses from the request it sees, so it must know its public address
+(its *Base URL* setting, required since 2026.11) and trust the proxy in front of it
+(`AUTHENTIK_LISTEN__TRUSTED_PROXY_CIDRS`, since 2026.8). The container of this tool must
+reach `OIDC_ISSUER` itself, by that same address: it fetches the discovery document, the
+keys and the token from there.
+
+### A read-only token for dashboards
+
+`WEB_READ_TOKEN` opens two calls, `GET /api/status` and `GET /api/pool_status`, to whoever
+sends it as `Authorization: Bearer <token>`. It cannot start or stop a run, delete or change
+anything, and it reads neither the logs nor the configuration, which name your files and
+folders; every other call answers 403. It works beside `WEB_TOKEN` or the sign-in, must
+differ from `WEB_TOKEN`, and is 16 characters or more. [[API]] has the Homepage example.
+
+The locks also block a trick the origin check below cannot: a hostile page that makes its
 own domain name point to your server's address and talks to the UI as "the same origin".
 
 What the UI does enforce: every state-changing call (`POST`, `PUT`, `DELETE`) must carry

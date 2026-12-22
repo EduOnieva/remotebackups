@@ -46,6 +46,14 @@ docker exec remotebackups remotebackups print-config --redact  # the effective r
 | `NOTIFY_URL` | | The webhook that gets a message when a backup needs attention; pass it as `FILE__NOTIFY_URL` when it carries a token. See [[Operations]] |
 | `NOTIFY_NAME` | `remotebackups` | This instance's name at the start of each message |
 | `WEB_TOKEN` | | When set, the page and the API want this token; 16 characters or more. Prefer `FILE__WEB_TOKEN`. See [[Networking]] |
+| `WEB_READ_TOKEN` | | A token for a dashboard card: as a Bearer token it reads `GET /api/status` and `GET /api/pool_status` and nothing else. 16 characters or more, different from `WEB_TOKEN`, and only beside `WEB_TOKEN` or the sign-in. See [[Networking]] |
+| `OIDC_ISSUER` | | The sign-in provider's issuer address, exactly as its discovery document names it; for Authentik `https://<authentik>/application/o/<application slug>/`, with the slash at the end. Everything else is read from `<issuer>.well-known/openid-configuration`. See [[Networking]] |
+| `OIDC_CLIENT_ID` | | The client id the provider gave this application |
+| `OIDC_CLIENT_SECRET` | | Its client secret; pass it as `FILE__OIDC_CLIENT_SECRET` |
+| `WEB_PUBLIC_URL` | | The page's own address as your browser knows it, such as `https://backups.example.net`. The way back from the provider is `<this>/login/callback`, and the session cookie is `Secure` when it starts with `https` |
+| `OIDC_SESSION_HOURS` | `12` | How long a sign-in lasts, counted from the sign-in; then the provider is asked again |
+| `OIDC_GROUP` | | Only members of this group may enter, read from the `groups` claim. Leave it unset when the provider itself limits who may use the application |
+| `WEB_SESSION_SECRET` | | The key that signs the sign-in's cookie; 32 characters or more, as `FILE__WEB_SESSION_SECRET`. Unset, a new key is made at every start, so a restart signs everyone out |
 | `WEB_HOST` | every address | The one address the UI listens on, such as a tailnet IP or `127.0.0.1`; for a shared network namespace, see [[Networking]] |
 | `WEB_PORT` | `8080` | Only needed when another service in the same network namespace uses 8080, as with a Tailscale sidecar and Serve |
 | `TZ` | `Etc/UTC` | The schedule and every timestamp in logs |
@@ -53,9 +61,10 @@ docker exec remotebackups remotebackups print-config --redact  # the effective r
 | `CONFIG_DIR` | `/config` | Where `config.yaml`, `ssh/` and `runs/` live; only for unusual layouts |
 | `RUNTIME_DIR` | `/run/remotebackups` | The generated ssh config, the key copy and the pause file; the compose files put it on a tmpfs |
 | `SECRETS_DIR` | `/run/secrets` | Where the key is expected (`ssh_key`) and where a relative `SSH_KEY` is looked up |
-| `FILE__<VAR>` | | Read `<VAR>` from the named file; wins over a plain `<VAR>`. The way to pass `TRUENAS_API_KEY` and `SSH_PASSWORD` |
+| `FILE__<VAR>` | | Read `<VAR>` from the named file; wins over a plain `<VAR>`. The way to pass `TRUENAS_API_KEY`, `SSH_PASSWORD`, `OIDC_CLIENT_SECRET` and the tokens |
 
-Every variable except `WEB_TOKEN`, `WEB_HOST`, `WEB_PORT`, `TZ`, `LOG_LEVEL`, `CONFIG_DIR`, `RUNTIME_DIR` and
+Every variable except `WEB_TOKEN`, `WEB_READ_TOKEN`, the `OIDC_` ones, `WEB_PUBLIC_URL`,
+`WEB_SESSION_SECRET`, `WEB_HOST`, `WEB_PORT`, `TZ`, `LOG_LEVEL`, `CONFIG_DIR`, `RUNTIME_DIR` and
 `SECRETS_DIR` has a matching key in `config.yaml`; the table below says which.
 
 ## config.yaml

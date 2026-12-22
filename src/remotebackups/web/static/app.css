@@ -119,5 +119,7 @@ tbody tr.selected { background: color-mix(in srgb, var(--accent) 16%, transparen
   #toast { left: 16px; right: 16px; transform: none; max-width: none; }
 }
 .login { max-width: 360px; padding-top: 12vh; }
-.login form { display: grid; gap: 10px; }
+.login .card, .login form { display: grid; gap: 10px; }
+/* The way to the sign-in provider is a link that looks like the page's main button */
+a.button { display: block; text-align: center; text-decoration: none; padding: 8px 14px; border-radius: 6px; background: var(--accent); color: #fff; }
 .login input { font: inherit; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: inherit; }

@@ -1,7 +1,8 @@
 "use strict";
 
 // The page asks for WEB_TOKEN once; the answer is a session cookie the browser sends from then on
-document.getElementById("login").addEventListener("submit", async (event) => {
+// With only a sign-in provider set there is no token form on the page
+document.getElementById("login")?.addEventListener("submit", async (event) => {
   event.preventDefault();
   const error = document.getElementById("login-error");
   error.hidden = true;

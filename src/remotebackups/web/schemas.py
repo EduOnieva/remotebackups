@@ -75,6 +75,12 @@ class RemoteInfo(BaseModel):
     checked_at: datetime | None
 
 
+class SignedInInfo(BaseModel):
+    # The person's name from the provider; null for a token, which names nobody
+    name: str | None
+    via: Literal["provider", "token", "read token"]
+
+
 class StatusResponse(BaseModel):
     state: RunState
     current_run: RunSummary | None
@@ -92,6 +98,8 @@ class StatusResponse(BaseModel):
     clock: str
     version: str
     started_at: datetime
+    # Who asks, when a login is set up; the page shows it beside its sign-out
+    signed_in: SignedInInfo | None = None
 
 
 class FolderInfo(BaseModel):

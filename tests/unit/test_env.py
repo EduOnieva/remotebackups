@@ -116,3 +116,78 @@ def test_web_host_refuses_anything_but_an_address(
     monkeypatch.setenv("WEB_HOST", raw)
     with pytest.raises(ValidationError, match="must be an IPv4 or IPv6 address"):
         EnvSettings()
+
+
+SIGN_IN = {
+    "OIDC_ISSUER": "https://auth.example/application/o/remotebackups/",
+    "OIDC_CLIENT_ID": "remotebackups",
+    "OIDC_CLIENT_SECRET": "a-client-secret",
+    "WEB_PUBLIC_URL": "https://backups.example",
+}
+
+
+def test_the_sign_in_is_off_with_nothing_set_and_on_with_all_four(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert EnvSettings().sign_in_enabled is False
+    for name, value in SIGN_IN.items():
+        monkeypatch.setenv(name, value)
+    env = EnvSettings()
+    assert env.sign_in_enabled is True
+    assert env.oidc_session_hours == 12
+    assert env.oidc_group is None and env.web_session_secret is None
+
+
+def test_a_sign_in_set_by_half_is_refused_and_names_what_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OIDC_ISSUER", SIGN_IN["OIDC_ISSUER"])
+    monkeypatch.setenv("OIDC_CLIENT_ID", SIGN_IN["OIDC_CLIENT_ID"])
+    with pytest.raises(ValidationError, match="not set: OIDC_CLIENT_SECRET, WEB_PUBLIC_URL"):
+        EnvSettings()
+
+
+def test_the_client_secret_comes_from_a_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    secret = tmp_path / "oidc_secret"
+    secret.write_text("from-a-file\n")
+    for name, value in SIGN_IN.items():
+        if name != "OIDC_CLIENT_SECRET":
+            monkeypatch.setenv(name, value)
+    monkeypatch.setenv("FILE__OIDC_CLIENT_SECRET", str(secret))
+    env = EnvSettings()
+    assert env.oidc_client_secret == SecretStr("from-a-file")
+    assert "from-a-file" not in repr(env)
+
+
+def test_the_public_address_must_be_a_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in SIGN_IN.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("WEB_PUBLIC_URL", "backups.example")
+    with pytest.raises(ValidationError, match="must start with http:// or https://"):
+        EnvSettings()
+
+
+def test_the_read_token_needs_a_lock_to_stand_beside(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("WEB_READ_TOKEN", "a-token-that-only-reads")
+    with pytest.raises(ValidationError, match="nothing is locked"):
+        EnvSettings()
+
+    monkeypatch.setenv("WEB_TOKEN", "a-token-that-only-reads")
+    with pytest.raises(ValidationError, match="WEB_READ_TOKEN must differ from WEB_TOKEN"):
+        EnvSettings()
+
+    monkeypatch.setenv("WEB_TOKEN", "correct-horse-battery-staple")
+    assert EnvSettings().web_read_token == SecretStr("a-token-that-only-reads")
+
+
+def test_short_secrets_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("WEB_TOKEN", "correct-horse-battery-staple")
+    monkeypatch.setenv("WEB_READ_TOKEN", "short")
+    with pytest.raises(ValidationError, match="at least 16 characters"):
+        EnvSettings()
+    monkeypatch.setenv("WEB_READ_TOKEN", "a-token-that-only-reads")
+    monkeypatch.setenv("WEB_SESSION_SECRET", "too-short")
+    with pytest.raises(ValidationError, match="at least 32 characters"):
+        EnvSettings()

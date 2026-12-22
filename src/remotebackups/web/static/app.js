@@ -37,8 +37,8 @@ const runFlags = { delete: false, dry_run: false };
 async function api(path, options = {}) {
   const response = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
   if (response.status === 204) return null;
-  // WEB_TOKEN is set and the session is gone: back to the login, which returns here
-  if (response.status === 401) { location.href = "/login"; throw new Error("login required"); }
+  // The login is gone: the front page sends you on, to the provider or to the token's page
+  if (response.status === 401) { location.href = "/"; throw new Error("login required"); }
   const json = response.headers.get("content-type")?.includes("json");
   const body = json ? await response.json() : await response.text();
   if (!response.ok) {
@@ -189,6 +189,9 @@ function renderStatus(s) {
   $("stop").disabled = s.state === "cancelling";
 
   renderRemote(s.remote);
+  // Only with a login set up: who is in, and the way out
+  $("who").hidden = $("sign-out").hidden = !s.signed_in;
+  if (s.signed_in) $("who").textContent = s.signed_in.name || s.signed_in.via;
   $("notify-test").hidden = !s.notify;
   $("truenas-card").hidden = !s.truenas_enabled;
   // The page-load fetch runs before status reveals TrueNAS is on; fetch now instead of in 60 s
@@ -684,6 +687,12 @@ async function clearHistory() {
   catch (e) { report(e); }
 }
 
+async function signOut() {
+  try { await api("/logout", { method: "POST" }); location.href = "/login"; }
+  catch (e) { report(e); }
+}
+
+$("sign-out").onclick = signOut;
 $("run").onclick = () => startRun();
 $("opt-delete").onclick = () => setFlag("delete", !runFlags.delete);
 $("opt-dry-run").onclick = () => setFlag("dry_run", !runFlags.dry_run);

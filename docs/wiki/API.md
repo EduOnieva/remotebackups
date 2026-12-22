@@ -1,8 +1,10 @@
 # API
 
 Everything the page shows comes from a JSON API under `/api`, documented live at `/docs`
-(Swagger UI). No authentication unless `WEB_TOKEN` is set: then every call needs
-`Authorization: Bearer <token>` (see [[Networking]] for where the UI belongs, and the token):
+(Swagger UI). No authentication unless `WEB_TOKEN` or a sign-in provider is set: then every
+call needs `Authorization: Bearer <token>` with `WEB_TOKEN`, or the cookie of a person signed
+in on the page. `WEB_READ_TOKEN` is a second Bearer token that opens only `GET /api/status`
+and `GET /api/pool_status`; any other call with it answers 403 (see [[Networking]]):
 
 ```bash
 curl -H "Authorization: Bearer $(cat /run/secrets/web_token)" http://remotebackups:8080/api/status
@@ -20,7 +22,8 @@ curl -X POST -H 'Content-Type: application/json' http://remotebackups:8080/api/r
 | Endpoint | What it does |
 |---|---|
 | `GET /healthz` | `{"status": "ok", "version", "reasons": [], "next_run_at"}`; 503 with `"degraded"` when the scheduler loop is not running |
-| `GET /api/status` | State, current and last run, next scheduled run, remote reachability, UI settings |
+| `GET /api/status` | State, current and last run, next scheduled run, remote reachability, UI settings, who is signed in |
+| `POST /logout` | End the login of this browser. 204 |
 | `GET /api/folders` | The configured folders: enabled, paused, `allow_delete`, `mirror`, whether the source exists |
 | `PUT /api/folders/{name}` | Body `{"paused": true}` or `false`; answers the folder as `GET /api/folders` lists it. 409 while a run is active, 400 for a folder disabled in the file, 404 for an unknown one |
 | `PUT /api/schedule` | Body `{"paused": true}` or `false`: skip scheduled runs until the container restarts. Answers `{"cron": "30 2 * * 1", "paused": true, "next_run_at": "..."}`. 400 when there is no schedule |
@@ -69,9 +72,13 @@ which answers 400 with the same text; `/healthz`, the run history and the logs k
   "truenas_enabled": true,
   "notify": true,
   "dark_theme": true, "locale": "en-GB", "clock": "24h",
-  "version": "2.10", "started_at": "2026-11-01T11:38:02Z"
+  "version": "2.10", "started_at": "2026-11-01T11:38:02Z",
+  "signed_in": {"name": "alex", "via": "provider"}
 }
 ```
+
+`signed_in` is null when no login is set up. `via` is `provider`, `token` or `read token`;
+`name` is the person's name from the provider and null for a token.
 
 `state` is `idle`, `running` or `cancelling`. `current_run` has the same shape as
 `last_run` while a run is active, with `current_folder` set. `outcome` is one of
@@ -161,7 +168,8 @@ and when the NAS cannot be reached `{"sync_errors": 0, "error": "Failed to conne
 
 ## Dashboards
 
-**Homepage** (gethomepage.dev), a `customapi` widget on the status:
+**Homepage** (gethomepage.dev), a `customapi` widget on the status. With a login set up,
+give it the read-only token in its `headers` option; `/api/pool_status` takes the same:
 
 ```yaml
 - Backups:
@@ -170,6 +178,8 @@ and when the NAS cannot be reached `{"sync_errors": 0, "error": "Failed to conne
     widget:
       type: customapi
       url: http://remotebackups:8080/api/status
+      headers:
+        Authorization: Bearer <WEB_READ_TOKEN>
       mappings:
         - field: state
           label: State

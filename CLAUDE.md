@@ -48,7 +48,7 @@ src/remotebackups/
   sync/         engine.py (one run at a time), command.py (the rsync command), executor.py,
                 ssh.py (key, ssh config, probe), history.py, log.py, stats.py, exit_codes.py
   truenas/      the status card for a TrueNAS destination
-  web/          app.py, api.py, auth.py (the optional WEB_TOKEN), health.py, pages.py, sse.py,
+  web/          app.py, api.py, auth.py (the tokens and the guard), oidc.py (the sign-in), health.py, pages.py, sse.py,
                 static/ (app.js, login.js), templates/ (index.html, login.html)
 tests/
   unit/         one module per source module; fake rsync, ssh, ssh-keygen and sshpass in tests/fakes/bin
@@ -65,7 +65,7 @@ docs/wiki/      the guides (pushed to the GitHub wiki by hand)
 1. **Everything with a side effect is behind a small interface:** time, processes, the network. Unit tests use the fakes and never start a real `ssh` or `rsync`. The integration stack is the only place where a real one runs.
 2. **Only one run at a time.** A second start is refused.
 3. **Scheduled runs never delete, except in a folder with `mirror: true`.** There every run passes `--delete`. Anywhere else `--delete` is a toggle of a run started by hand, and only for folders with `allow_delete: true`.
-4. **The web page has no accounts.** It is meant for a tailnet, a LAN or a proxy with its own login; `WEB_TOKEN` (web/auth.py) is an optional second lock, not a reason to put it on the open internet. Do not add anything that assumes it is on the open internet, and do not weaken the same-origin guard of the calls that change something, nor the token check.
+4. **The web page keeps no accounts of its own.** It is meant for a tailnet, a LAN or a proxy. Three optional locks (web/auth.py): `WEB_TOKEN`, the sign-in with an OpenID Connect provider (web/oidc.py), and `WEB_READ_TOKEN`, which reads `/api/status` and `/api/pool_status` only. None is a reason to put the page on the open internet. Do not add anything that assumes it is on the open internet, and do not weaken the same-origin guard of the calls that change something, nor the checks of the three locks. The checks of a sign-in (state, nonce, PKCE, the ID token) stay in Authlib, never in our own code.
 5. **Secrets** come from the environment or from `FILE__<VAR>`. Never in `config.yaml`, never on a command line, never in a log line. The private key is copied into the runtime folder and never into `/config`.
 6. **The destination is never trusted to be up.** The probe is never fatal, and a destination that is down is not a health failure.
 7. **The page is plain JavaScript,** without a framework and without a build step. Keep it so.
@@ -118,7 +118,7 @@ docs/wiki/      the guides (pushed to the GitHub wiki by hand)
 ## Dependencies and the image
  
 - Every dependency is pinned to an exact version (`==`) in `pyproject.toml`, a new or bumped one too; `uv.lock` is committed; `make lock-check` must pass.
-- **No new dependency without asking.** The test-only group `page` (Playwright) was accepted on 7 December 2026; item 4 was built without a new dependency.
+- **No new dependency without asking.** The test-only group `page` (Playwright) was accepted on 7 December 2026; item 4 was built without a new dependency. Authlib, httpx2 and itsdangerous were accepted on 22 December 2026 for the sign-in.
 - The image installs no dependency group (`uv sync --no-default-groups`): `dev` and `page` are installed by default everywhere else.
 - The image is Alpine, one layer, read-only at run time, with every capability dropped but the one that reading other users' files needs (`DAC_READ_SEARCH`); `/config` on the host belongs to root. Do not add anything that needs more.
 - GitHub Actions are pinned to commit SHAs; leave them to Dependabot.

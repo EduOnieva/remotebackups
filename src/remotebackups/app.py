@@ -23,6 +23,7 @@ from remotebackups.scheduler import CronScheduler
 from remotebackups.sync import RunHistory, SshSetup, SshSetupError, SyncEngine, try_run_lock
 from remotebackups.truenas import TrueNASService
 from remotebackups.web import Services, create_app
+from remotebackups.web.oidc import SignInSettings
 
 logger = logging.getLogger(__name__)
 
@@ -223,10 +224,16 @@ class Application:
                 f"service using the port, or is {host} not an address of this container? "
                 "WEB_PORT and WEB_HOST select others"
             ) from exc
+        env = self.env
         config = uvicorn.Config(
             create_app(
                 self.services(),
-                web_token=self.env.web_token.get_secret_value() if self.env.web_token else None,
+                web_token=env.web_token.get_secret_value() if env.web_token else None,
+                read_token=env.web_read_token.get_secret_value() if env.web_read_token else None,
+                sign_in=sign_in_settings(env),
+                session_secret=(
+                    env.web_session_secret.get_secret_value() if env.web_session_secret else None
+                ),
             ),
             log_config=None,
             access_log=False,
@@ -265,3 +272,18 @@ class Application:
         # A cancelled run's message may still be on its way
         await self.notifier.drain()
         logger.info("remotebackups stopped (%s)", self._shutdown_reason)
+
+
+def sign_in_settings(env: EnvSettings) -> SignInSettings | None:
+    """The sign-in as the web layer takes it; None when the environment sets none."""
+    if not env.sign_in_enabled:
+        return None
+    assert env.oidc_issuer and env.oidc_client_id and env.oidc_client_secret and env.web_public_url
+    return SignInSettings(
+        issuer=env.oidc_issuer,
+        client_id=env.oidc_client_id,
+        client_secret=env.oidc_client_secret.get_secret_value(),
+        public_url=env.web_public_url,
+        session_hours=env.oidc_session_hours,
+        group=env.oidc_group,
+    )
