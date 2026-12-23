@@ -88,7 +88,7 @@ work as usual; `filterwarnings = error`, so a deprecation fails the test that tr
 
 ## CI and the images
 
-Every push to `main`, `develop` and `wip`, and every pull request, runs: the quality job on
+Every push to `main` and `develop`, and every pull request, runs: the quality job on
 Python 3.13 and 3.14 (the latter informational), the browser tests, an amd64 image build with a smoke test, the integration stack
 against that very image, and an arm64 build. The Release workflow publishes images on pushes
 to `main` and `develop` and on tags:
@@ -141,7 +141,7 @@ workflows on `main` and on pull requests into it.
 
 ## Branches and releases
 
-Work happens on `develop`. `wip` is the scratch branch ahead of it. A release:
+Work happens on `develop`. A release:
 
 1. Set `version` in `pyproject.toml` (two parts: after 2.5 comes 2.6), run `uv lock` so the
    lock file carries it, turn the changelog's *Unreleased* section into the version with the
@@ -150,7 +150,7 @@ Work happens on `develop`. `wip` is the scratch branch ahead of it. A release:
    tag. The Release workflow refuses a tag that does not match the package version, and the
    tag cannot be moved afterwards.
 3. Create the GitHub release from the tag with the changelog section as its notes.
-4. Publish the wiki as below and fast-forward `wip` to `develop`.
+4. Publish the wiki as below.
 
 Commit messages are semantic (`fix:`, `feat:`, `docs:`, `ci:`, `build:`, `refactor:`,
 `style:`, `chore:`) with a short title and one explanatory paragraph.

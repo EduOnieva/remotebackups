@@ -126,7 +126,7 @@ docs/wiki/      the guides (pushed to the GitHub wiki by hand)
  
 ## Git
  
-- Branches: `wip` (scratch) -> `develop` (publishes the `develop` image on every push) -> `main` (publishes `latest`). A tag `vX.Y` publishes `X.Y` and `X`.
+- Branches: `develop` (publishes the `develop` image on every push) -> `main` (publishes `latest`). A tag `vX.Y` publishes `X.Y` and `X`.
 - Never commit or push without approval; show the diff and the proposed message first.
 - **Never merge into `develop` or `main`, tag, or run the Release workflow unless Eduardo asks in clear words.** People run `latest`.
 - Semantic commit messages (`feat:`, `fix:`, `docs:`, `ci:`, `build:`, `refactor:`, `style:`, `chore:`): a short title plus one paragraph that explains why.
