@@ -198,7 +198,7 @@ destination, not the folder itself.
 `name` defaults to the last part of `source` and must be unique, contain no `/` and have no
 leading or trailing spaces; a folder whose `source` is `/` needs one. It is what the UI, the logs
 and the API use, and what `run-once --folder` and the `folders` field of `POST /api/runs`
-accept. `enabled: false` keeps the folder listed with no buttons. A pause from the UI is the
+accept. `enabled: false` keeps the folder listed without its Run and Pause buttons. A pause from the UI is the
 temporary version of that, forgotten at the next restart.
 
 Useful per-folder options:
@@ -226,8 +226,8 @@ folder with a *mirror* chip.
 ```
 
 - A source that is empty inside the container fails the folder before rsync starts, on
-  every run, so a lost bind mount never empties the backup.
-- A dry run lists what would be deleted and deletes nothing.
+  every run that would really delete, so a lost bind mount never empties the backup.
+- A dry run lists what would be deleted and deletes nothing, also for an empty source.
 - A file that matches `rsync.excludes` or the folder's `excludes` is neither copied nor
   deleted at the destination: the mirror is exact for everything that is not excluded.
 - `mirror: true` together with `allow_delete: false` is refused as a mistake in the file.
@@ -299,8 +299,15 @@ the sign-in the container refuses to start with it. Then a person who is signed 
 the provider or with the token, can change the file from the page. The read-only token
 never can.
 
-- **What can be changed:** every key of `config.yaml`. The Settings card has the general
-  ones; the Folders card has **Add folder**, and **Edit** and **Remove** on every row.
+- **What can be changed:** every key of `config.yaml` but the rsync options. The Settings
+  card has the general ones; the Folders card has **Add folder**, and **Edit** and
+  **Remove** on every row.
+- **The rsync options are shown, not changed:** `rsync.options`, `rsync.extra_options` and
+  a folder's `extra_options`. An option can make rsync read or write any file the container
+  reaches, the key among them, or run a command on the destination, and that is more than a
+  login to the page should be worth. A save that would change one is refused; change them
+  in the file by hand. For the same reason a folder that has options of its own cannot be
+  renamed from the page.
 - **What cannot:** anything that lives in the environment. The destination, the TrueNAS
   connection, the webhook's address and `ALLOW_DELETE` are shown in the card, secrets as
   stars, and have no field. A save that carries one of their keys is refused.
@@ -314,7 +321,8 @@ never can.
   the page changes only the fields that were touched; every other key goes back as it was
   read.
 - **The write is in one piece:** a temporary file inside `/config`, then a rename. The file
-  as it was before the save is kept beside it as `config.yaml.bak`, one generation.
+  as it was before the save is kept beside it as `config.yaml.bak`, one generation. A save
+  that changes nothing writes nothing, so a second click does not replace that copy.
 - **A save rewrites the file.** Comments a person wrote into it are lost, and so is the
   commented template of the first start; `remotebackups print-example-config` still prints
   that template. The page writes only the keys that differ from their defaults, under a

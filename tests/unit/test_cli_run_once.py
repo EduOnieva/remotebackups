@@ -126,3 +126,16 @@ def test_run_once_with_delete_is_refused_on_a_locked_instance(
     assert main(["run-once"]) == 0
     assert main(["check-config"]) == 0
     assert capsys.readouterr().out.rstrip().endswith("never deletes (ALLOW_DELETE=false)")
+
+
+def test_a_dry_run_that_never_started_prints_no_total(
+    configured: Path, paths: ConfigPaths, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """ "0 files would be sent" after a run that could not start would read as "all is copied"."""
+    paths.default_ssh_key.unlink()
+
+    assert main(["run-once", "--dry-run"]) == 1
+
+    out = capsys.readouterr().out
+    assert "Outcome: failed" in out
+    assert "Dry run" not in out

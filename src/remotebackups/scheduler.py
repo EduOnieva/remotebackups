@@ -53,6 +53,8 @@ class CronScheduler:
         # does not hide a stop, and why the last run that came due did not start
         self._schedule: ScheduleConfig | None = None
         self._not_started: str | None = None
+        # Whether the schedule is paused right now, as the loop last read it
+        self._paused = False
 
     @property
     def next_run_at(self) -> datetime | None:
@@ -97,7 +99,9 @@ class CronScheduler:
     def _read_cron(self) -> str | None:
         """The current expression, or None when scheduling is off or the file is broken."""
         try:
-            self._schedule = self._config_provider().schedule
+            config = self._config_provider()
+            self._schedule = config.schedule
+            self._paused = config.schedule_paused
             cron = self._schedule.cron
         except ConfigError as exc:
             if str(exc) != self._config_problem:
@@ -168,6 +172,7 @@ class CronScheduler:
         what = f"the last good run started {when}" if last_good else f"no good run since {when}"
         if self._config_problem is not None:
             what += "; config.yaml is invalid, so no scheduled run starts"
-        elif self._not_started is not None:
+        elif self._not_started is not None and self._paused:
+            # Only while it lasts: after a resume the pause is no longer why
             what += f"; {self._not_started}"
         return f"the copies have stopped: {what}"

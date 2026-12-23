@@ -29,8 +29,8 @@ through Tailscale, or a machine on your LAN.
   Authentik set, the page sends you there to sign in and shows who is in. A read-only token
   lets a dashboard card read the status and nothing else.
 - **Settings from the browser.** Optional, and only behind a login: the page changes
-  `config.yaml`, the schedule, the rsync options and the folder entries, with the same check
-  as at start. The file stays the one source, so it can still be edited by hand.
+  `config.yaml`, the schedule, the excludes and the folder entries, with the same check as
+  at start. The file stays the one source, so it can still be edited by hand.
 - **Safe defaults.** Key authentication, host keys pinned on first use, rsync and ssh never
   see the application's secrets, and `--delete` is never part of a scheduled run unless a
   folder asks for it with `mirror: true`. The compose
@@ -139,17 +139,23 @@ Each row of the Folders card has two buttons. **Run** backs up that folder alone
 manual run with the toggles as they are set; the Runs table names the folder. **Pause** makes runs skip the folder
 until the container restarts, which forgets every pause, and the card says so while any
 folder is paused; the button then reads **Resume**. The permanent switch stays in
-`config.yaml` (`enabled: false`); a folder disabled there has no buttons, since it cannot be
-turned on from the UI. Pausing is refused while a run is active, since it could only apply
+`config.yaml` (`enabled: false`); a folder disabled there has no Run or Pause button, since
+a pause is not what turned it off. Pausing is refused while a run is active, since it could only apply
 to the next one.
 
 With `WEB_EDIT_CONFIG=true` and a login set, the page also changes `config.yaml`. A
-**Settings** card holds the schedule, the rsync options, the pool names, the instance's name,
-the look of the page and the history; the Folders card gets **Add folder**, and **Edit** and
-**Remove** on every row. A save is checked exactly like the file at start, and a file that
-would be refused is not written; the file before a save is kept as `config.yaml.bak`. A save
-rewrites the file, so comments written into it by hand are lost. What lives in the
-environment, the destination among it, is shown and cannot be changed from the page.
+**Settings** card holds the schedule, the excludes and the ownership mode, the pool names,
+the instance's name, the look of the page and the history; the Folders card gets **Add
+folder**, and **Edit** and **Remove** on every row. A save is checked exactly like the file
+at start, and a file that would be refused is not written; the file before a save is kept
+as `config.yaml.bak`. A save rewrites the file, so comments written into it by hand are
+lost. Two things are shown and cannot be changed from the page: what lives in the
+environment, the destination among it, and the rsync options, since an option can make
+rsync read and write other files.
+
+![The settings in the browser](https://raw.githubusercontent.com/EduOnieva/remotebackups/main/docs/screenshots/settings.png)
+
+*With `WEB_EDIT_CONFIG=true`: the Folders card with Add folder, Edit and Remove, and the Settings card with the environment's side below the form.*
 
 A `custom.css` or `custom.js` file in the config folder is loaded after the page's own
 stylesheet and script, on every page load, so the look can be adjusted without rebuilding the
@@ -307,8 +313,8 @@ The UI keeps no accounts of its own. Keep it where only you can reach it: on you
 Three optional locks go on top. `WEB_TOKEN`: the page asks for it once per browser session,
 and scripts send it as `Authorization: Bearer <token>`. A sign-in with an OpenID Connect
 provider such as Authentik (`OIDC_ISSUER` and its three companions): the page sends you to
-the provider and back. `WEB_READ_TOKEN`: a Bearer token for a dashboard card that reads
-`/api/status` and `/api/pool_status` and nothing else. The wiki's
+the provider and back. `WEB_READ_TOKEN`, beside one of those two: a Bearer token for a
+dashboard card that reads `/api/status` and `/api/pool_status` and nothing else. The wiki's
 [Networking](https://github.com/EduOnieva/remotebackups/wiki/Networking) page has the
 Authentik example.
 `POST`, `PUT` and `DELETE` calls must carry `Content-Type: application/json` and come from the
@@ -342,8 +348,9 @@ Linux host.
 - **Logs.** The application logs to stderr (`docker logs remotebackups`); the compose files
   rotate them through Docker. Run logs are files under `config/runs/`, one per run, deleted
   after `history.keep_days`.
-- **State.** Everything is under `/config`: `config.yaml`, `ssh/` (the pinned
-  `known_hosts`), `runs/`, and the optional `custom.css` and `custom.js`. Back that folder up
+- **State.** Everything is under `/config`: `config.yaml` (and `config.yaml.bak` once the
+  page has saved the settings), `ssh/` (the pinned `known_hosts`), `runs/`, and the optional
+  `custom.css` and `custom.js`. Back that folder up
   and the container is disposable.
 - **Changed destination host key.** With the default `tofu` policy a changed key fails the
   connection and the status says so. If the server was reinstalled, delete its line from

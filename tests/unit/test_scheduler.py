@@ -392,3 +392,26 @@ async def test_a_config_that_breaks_before_the_first_run_does_not_hide_the_stop(
         "the copies have stopped: no good run since 2026-10-29 13:00; config.yaml is invalid, "
         "so no scheduled run starts"
     )
+
+
+async def test_a_pause_that_is_over_is_no_longer_named_as_the_reason(
+    clock: FakeClock, make_config: Callable[..., Config]
+) -> None:
+    config = make_config(schedule={"cron": "30 1 * * *"})
+    config.set_schedule_paused(True)
+    engine = FakeEngine(clock)
+    scheduler = CronScheduler(provider_for(config), MADRID, engine, clock)
+    clock.limit = FIRST_DUE + timedelta(minutes=1)
+    await run_until(
+        scheduler, lambda: scheduler.next_run_at == datetime(2026, 10, 31, 1, 30, tzinfo=MADRID)
+    )
+
+    # Resumed after the skipped run: the loop reads that within a minute
+    config.set_schedule_paused(False)
+    clock.limit = FIRST_DUE + timedelta(minutes=3)
+    await run_until(scheduler, lambda: clock.now() >= FIRST_DUE + timedelta(minutes=2))
+
+    clock.current = FIRST_DUE + timedelta(hours=3)
+    assert stopped(scheduler, last_good=None) == (
+        "the copies have stopped: no good run since 2026-10-29 13:00"
+    )

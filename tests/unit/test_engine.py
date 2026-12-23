@@ -649,7 +649,7 @@ async def test_a_save_from_the_page_never_changes_a_run_that_is_going(
     state.values["folders"].append(
         {"source": f"{tmp_path}/data/photos", "destination": "/mnt/backup/photos"}
     )
-    state.values["rsync"]["extra_options"] = ["--bwlimit=1m"]
+    state.values["rsync"]["excludes"] = ["*.part"]
     editor.save(state.base, state.values)
 
     assert [f.name for f in going.folders] == ["docs"], "the run keeps the folders it started with"
@@ -661,4 +661,57 @@ async def test_a_save_from_the_page_never_changes_a_run_that_is_going(
     await engine.start(RunTrigger.MANUAL, RunOptions())
     following = await engine.wait()
     assert following is not None and [f.name for f in following.folders] == ["docs", "photos"]
-    assert all("--bwlimit=1m" in json.loads(line) for line in args_file.read_text().splitlines())
+    assert all(
+        "--exclude=*.part" in json.loads(line) for line in args_file.read_text().splitlines()
+    )
+
+
+async def test_the_second_try_is_not_started_on_a_source_that_emptied_meanwhile(
+    engine: SyncEngine,
+    history: RunHistory,
+    fake_bin: FakeBinaries,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Files that vanish may be a whole mount going away. With --delete a second rsync on
+    the empty folder would empty the backup, so the guard of the first try holds again."""
+    source = tmp_path / "data" / "docs"
+    (source / "notes.txt").write_text("notes\n")
+    args_file = tmp_path / "rsync-args"
+    fake_bin.configure(rsync_mode="exit-seq:24", rsync_args_file=str(args_file))
+    first_try = engine._attempt
+
+    async def and_then_the_folder_is_empty(*args: object) -> object:
+        result = await first_try(*args)  # type: ignore[arg-type]
+        for path in source.iterdir():
+            path.unlink()
+        return result
+
+    monkeypatch.setattr(engine, "_attempt", and_then_the_folder_is_empty)
+
+    await engine.start(RunTrigger.MANUAL, RunOptions(folders=["docs"], delete=True))
+    record = await engine.wait()
+
+    assert record is not None and record.outcome is RunOutcome.FAILED
+    docs = record.folders[0]
+    assert docs.status is FolderStatus.FAILED and docs.exit_code == 24
+    assert docs.message == (
+        "files vanished while they were copied, and then: source directory is empty inside "
+        "the container; --delete would empty the backup, so rsync was not started"
+    )
+    assert len(args_file.read_text().splitlines()) == 1, "rsync ran once, not twice"
+    assert f"[ERROR] Folder docs: {docs.message}" in history.log_path(record.id).read_text()
+
+
+async def test_a_dry_run_that_is_tried_twice_counts_its_files_once(
+    engine: SyncEngine, fake_bin: FakeBinaries
+) -> None:
+    fake_bin.configure(rsync_mode="exit-seq:24")
+
+    await engine.start(RunTrigger.MANUAL, RunOptions(folders=["docs"], dry_run=True))
+    record = await engine.wait()
+
+    assert record is not None and record.folders[0].status is FolderStatus.OK
+    stats = record.folders[0].stats
+    # Both tries list the same files, since a dry run moves none: half of what a real run adds up
+    assert stats is not None and (stats.files_transferred, stats.bytes_sent) == (3, 12_500)

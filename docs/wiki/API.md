@@ -23,8 +23,9 @@ curl -X POST -H 'Content-Type: application/json' http://remotebackups:8080/api/r
 |---|---|
 | `GET /healthz` | `{"status": "ok", "version", "reasons": [], "next_run_at"}`; 503 with `"degraded"` and the reason when the scheduler loop is not running or the copies have stopped ([[Operations]]). Open whatever login is set |
 | `GET /api/status` | State, current and last run, next scheduled run, remote reachability, UI settings, who is signed in |
+| `POST /login` | Body `{"token": "..."}`: trade `WEB_TOKEN` for this browser's session cookie. 204, 401 for a wrong token, 404 when no `WEB_TOKEN` is set |
 | `POST /logout` | End the login of this browser. 204 |
-| `GET /api/folders` | The configured folders: enabled, paused, `allow_delete`, `mirror`, whether the source exists |
+| `GET /api/folders` | The configured folders: enabled, paused, `allow_delete`, `mirror`, `ownership`, whether the source exists |
 | `PUT /api/folders/{name}` | Body `{"paused": true}` or `false`; answers the folder as `GET /api/folders` lists it. 409 while a run is active, 400 for a folder disabled in the file, 404 for an unknown one |
 | `PUT /api/schedule` | Body `{"paused": true}` or `false`: skip scheduled runs until the container restarts. Answers `{"cron": "30 2 * * 1", "paused": true, "next_run_at": "..."}`. 400 when there is no schedule |
 | `POST /api/runs` | Start a run; body `{"delete": false, "dry_run": false, "folders": ["documents"]}`, all optional. 202 with the run id, 409 while a run is active, 400 for an unknown folder, an invalid configuration, or `"delete": true` on an instance locked with `ALLOW_DELETE=false` |
@@ -38,17 +39,21 @@ curl -X POST -H 'Content-Type: application/json' http://remotebackups:8080/api/r
 | `GET /api/runs/{id}/log/stream` | The log as Server-Sent Events from byte `start`, live while the run is going |
 | `DELETE /api/runs` | Delete all history. 204, or 409 while a run is active |
 | `GET /api/settings` | With `WEB_EDIT_CONFIG=true`: `{"base", "values", "environment"}`. `values` holds every key of `config.yaml` with defaults filled in, `environment` the other home with secrets masked, `base` a fingerprint of the file. 404 with the switch off, 403 for the read-only token, 503 while the file is invalid |
-| `PUT /api/settings` | Body `{"base": "...", "values": {...}}`: write `values` as the new `config.yaml`. Answers like the `GET`. 409 when the file changed since `base` was read, 422 with `"problems"` (the lines of the start) when the result would be refused, 500 with the reason when the file cannot be written; nothing is written in any of them |
+| `PUT /api/settings` | Body `{"base": "...", "values": {...}}`: write `values` as the new `config.yaml`. Answers like the `GET`. 409 when the file changed since `base` was read, 422 with `"problems"` (the lines of the start) when the result would be refused or would change an rsync option, 500 with the reason when the file cannot be written; nothing is written in any of them |
 | `GET /api/config` | The effective configuration, secrets masked: the keys of `config.yaml`, and `remote`, the TrueNAS connection and `notify.url` as the environment gives them |
 | `GET /api/truenas` | Pools (usage, health, scrub) and alerts as the TrueNAS card shows them, below |
 | `GET /api/pool_status` | The v1 shape for dashboards, below |
+
+`GET /login` is the login page, and the sign-in with a provider goes through
+`GET /login/oidc` and `GET /login/callback`; those three are for a browser, not for a script.
 
 Run ids look like `20261101T114449Z-d781`: the UTC start time and four hex characters. Every
 `/api/runs/{id}` path answers 404 for an id that is not a run. A body or query parameter of
 the wrong shape (`"folders": []`, `limit=0`, a missing `paused`) answers 422 with FastAPI's
 own description of the problem. While `config.yaml` is invalid, every route that needs it
 answers 503 with `{"detail": "configuration is invalid: ..."}`, except `POST /api/runs`,
-which answers 400 with the same text; `/healthz`, the run history and the logs keep working.
+which answers 400 with the same text, and `PUT /api/settings`, which answers 422 with the
+file's problems; `/healthz`, the run history and the logs keep working.
 
 ## The status
 

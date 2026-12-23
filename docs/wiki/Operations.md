@@ -103,6 +103,14 @@ docker compose up -d
 The image is downloaded first, so only seconds pass between the check and the restart; a
 scheduled run falls into them only when it is due at that very moment.
 
+That line asks without a login, on the default address. With `WEB_TOKEN` or the sign-in set
+the status answers 401 to it and the loop never ends, so send the read-only token; with
+`WEB_HOST` or `WEB_PORT` set, put that address and port in place of `127.0.0.1:8080`:
+
+```bash
+docker exec remotebackups sh -c 'wget -qO- --header "Authorization: Bearer $(cat /run/secrets/web_read_token)" http://127.0.0.1:8080/api/status'
+```
+
 ## Messages when something needs attention
 
 With `NOTIFY_URL` set in the environment (as `FILE__NOTIFY_URL` when it carries a token),
@@ -194,7 +202,8 @@ docker exec remotebackups remotebackups healthcheck             # what Docker's 
 docker exec remotebackups remotebackups --version
 ```
 
-`print-config` without `--redact` prints the SSH password and the TrueNAS API key in clear;
+`print-config` without `--redact` prints the SSH password, the TrueNAS API key and the
+webhook's address in clear;
 keep `--redact` unless you need to see them. `--folder` can be given more than once.
 
 `run-once` takes the same lock as the service. Beside an active run it does not start: it
@@ -207,7 +216,8 @@ the runtime directory cannot be written).
 ## Backing up the backup tool
 
 Everything the container owns is under `/config`: `config.yaml`, `ssh/known_hosts` with the
-pinned host key, `runs/` with the history, and the optional `custom.css` and `custom.js`.
+pinned host key, `runs/` with the history, the optional `custom.css` and `custom.js`, and
+`config.yaml.bak` once the page has saved the settings.
 Copy that directory and the container is disposable. The private key is not in it; it lives
 wherever you mounted it from. With `docker-compose.tailscale.yaml`, the host's `config/` also
 holds `tailscale/`, the sidecar's login to your tailnet: keep every copy of it as private as
@@ -290,6 +300,8 @@ since the last good run started, and `0` switches the check off.
 - **Unhealthy is a mark.** Docker shows it and does nothing more; whatever restarts
   unhealthy containers on your host will restart this one. A restart forgets a pause, and it
   cancels no run, since the container is not judged while one is going.
+- **Clearing the history changes nothing here.** The last good run is remembered until the
+  container restarts, also when its record is cleared or older than `history.keep_days`.
 
 A destination that does not answer right now is still not a health failure: a sleeping NAS
 is normal. The Remote card shows it, with the ssh message, and the probe every five minutes

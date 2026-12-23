@@ -46,6 +46,8 @@ because ignoring it would quietly change what the container does: without `CRON_
 the schedule would fall back to the weekly default. Write the value into `config.yaml`
 under the key the line names, and take the variable out of the compose file. An empty
 `CRON_SCHEDULE=` meant "no scheduled runs": that is `schedule: {cron: ""}` in the file.
+`TRUENAS_ENABLED` stops the start the same way, though it has no key to move to: the card
+is on when `TRUENAS_API_KEY` is set, so only take the variable out.
 
 **`rsync.options: '--delete' is decided per run and cannot be set here`**
 `--delete`, `--dry-run` and `--timeout` (and any flag starting with them) are chosen per run,
@@ -175,11 +177,13 @@ The folder's `source:` does not exist in the container: the bind mount is missin
 host path is wrong. The Folders card shows a *source missing* chip for it.
 
 **`source directory is empty inside the container; --delete would empty the backup, so rsync was not started`**
-A run with `--delete`, or any run of a folder with `mirror: true`, found the folder's source
-empty. Usually the bind mount's host path is
+A run that would really delete, which is one with `--delete` or any run of a folder with
+`mirror: true`, but not a dry run, found the folder's source empty. Usually the bind mount's host path is
 wrong or the disk behind it is not mounted, so Docker created an empty directory; fix the
 mount. If the folder really is empty and its backup should be emptied too, delete the
-files on the destination by hand.
+files on the destination by hand. The same check is made again before the second try of a
+folder whose files vanished; the message then starts with "files vanished while they were
+copied, and then:".
 
 **`run ... is already active`** (409) and **`Scheduled run skipped: run ... is still active`**
 One run at a time. Wait for it or press Stop.
@@ -276,7 +280,15 @@ start; `config.yaml` is as it was. Correct the field and save again.
 Somebody changed the file while the form was open, by hand or from another browser. The page
 has read the file again: the fields you had changed are kept as you typed them, and all the
 others now show the file as it is. Look at them and save again. A save writes only the
-fields you touched, so what the other person changed stays.
+fields you touched, so what the other person changed stays. A script that calls
+`PUT /api/settings` reads the same refusal as `config.yaml changed since this form was
+loaded, so nothing was saved; load the settings again and repeat your change`.
+
+**`rsync.extra_options: rsync options are not changed from the page, since an option can read and write other files; edit config.yaml by hand`** (422)
+A save would have changed `rsync.options`, `rsync.extra_options` or a folder's
+`extra_options`. The page shows these and does not change them; [[Configuration]] says why.
+The same line for a folder you renamed means that the folder has options of its own: rename
+it in the file.
 
 **`config.yaml was not written: Permission denied: ...; the folder mounted at /config must belong to root`** (500)
 The folder mounted at `/config` does not belong to root, so root in the container, which has
@@ -319,7 +331,8 @@ tool's own run said "no" although the run worked. The card keeps what it knew be
 Pauses apply to the next run only, so the UI refuses them during one.
 
 **`folder ... is disabled in config.yaml; edit the file`** (400)
-A folder with `enabled: false` has no buttons; the file is the switch.
+A folder with `enabled: false` has no Run or Pause button. The switch is `enabled` in the
+file, or the folder's **Edit** dialog when the page may change the settings.
 
 **`there is no schedule to pause; schedule.cron is not set`** (400)
 `PUT /api/schedule` with scheduled runs disabled. Set `schedule.cron` in `config.yaml`; the

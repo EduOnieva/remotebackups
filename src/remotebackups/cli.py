@@ -18,6 +18,7 @@ from remotebackups import __version__
 from remotebackups.app import Application, WebStartError
 from remotebackups.clock import SystemClock
 from remotebackups.config import ConfigError, EnvSettings, dump_config, load_config
+from remotebackups.config.env import SECRET_FIELDS
 from remotebackups.config.loader import EXAMPLE_TEXT, ensure_config_files, format_validation_errors
 from remotebackups.logging_setup import configure_logging
 from remotebackups.paths import ConfigPaths
@@ -79,7 +80,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         env = EnvSettings()
     except ValueError as exc:
         # Field problems arrive wrapped; a FILE__ variable pointing nowhere is a bare ValueError
-        problems = format_validation_errors(exc) if isinstance(exc, ValidationError) else [str(exc)]
+        problems = (
+            format_validation_errors(exc, SECRET_FIELDS)
+            if isinstance(exc, ValidationError)
+            else [str(exc)]
+        )
         # A rule that spans several variables has no field of its own to name, and may carry
         # one line for each variable it found
         lines = [line for p in problems for line in p.removeprefix("config: ").split("\n")]
@@ -166,7 +171,9 @@ async def _run_once(paths: ConfigPaths, env: EnvSettings, options: RunOptions) -
     for folder in finished.folders:
         detail = f" ({folder.message})" if folder.message else ""
         print(f"  {folder.name}: {folder.status.value}{detail}")
-    if finished.dry_run:
+    # Only when the run got as far as its folders: a total of zero after a run that never
+    # started would read as "nothing would change"
+    if finished.dry_run and any(folder.started_at for folder in finished.folders):
         for line in dry_run_counts(finished):
             print(line)
     print(f"Outcome: {finished.outcome.value}")

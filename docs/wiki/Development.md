@@ -38,7 +38,8 @@ src/remotebackups/
                   config.example.yaml (the template written on first start)
   sync/           engine.py (one run at a time), command.py (the rsync argv), executor.py (the process,
                   signals), ssh.py (key copy, ssh config, probe), history.py (records on disk),
-                  log.py (the per-run log with its cap), stats.py (--stats parsing), exit_codes.py
+                  log.py (the per-run log with its cap), stats.py (--stats parsing), exit_codes.py,
+                  models.py (the run record, a folder's result and its statistics)
   truenas/        client.py (the DDP WebSocket call, blocking), service.py (cache, de-duplicated warnings),
                   models.py (pools and alerts as the UI shows them)
   web/            app.py, api.py, auth.py (the tokens and the guard), oidc.py (the sign-in),
@@ -127,10 +128,12 @@ images and the images named in the test and demo compose files current, grouped,
 14-day cooldown after a release; a major update comes by itself, and a security fix follows
 its own path (below). Its configuration is read from `main`.
 
-The workflows hold only what they need. Neither has a permission at the workflow level
-beyond reading the code, the release job alone may write packages, no checkout leaves its
-token in the working copy, and a newer CI run on the same branch replaces the one in
-progress. The Docker Hub credentials are the secrets of a GitHub environment, `release`,
+The workflows hold only what they need. None has a permission at the workflow level
+beyond reading the code. The release job alone may write packages. The job of *Security
+updates* may merge a pull request, merge `main` into `develop` and start Release: that is
+the widest token here, which is why that workflow runs only from its copy on `main` and
+never checks out a pull request. No checkout leaves its token in the working copy, and a
+newer CI run on the same branch replaces the one in progress. The Docker Hub credentials are the secrets of a GitHub environment, `release`,
 which only `main`, `develop` and `v*` tags may use, so no other branch's workflow and no job
 of the CI workflow can read them. `make lint` holds the workflows to all of this with
 zizmor's strictest persona and with actionlint.

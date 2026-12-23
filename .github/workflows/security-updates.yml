@@ -25,9 +25,12 @@ on:
 # Nothing by default: the job below states what it needs
 permissions: {}
 
-# One at a time, and none dropped: two fixes that arrive together are merged in turn
+# One group per commit, not one for all. A group keeps one run waiting and cancels the one
+# that waited before it, and every CI run of the repository starts this workflow: with a
+# single group a fix could be dropped without a word. Each run handles one pull request at
+# one commit, the merge names that commit, and Release puts its own runs in order.
 concurrency:
-  group: security-updates
+  group: security-updates-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 
 jobs:

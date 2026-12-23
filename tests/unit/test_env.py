@@ -4,7 +4,13 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr, ValidationError
 
-from remotebackups.config.env import REMOVED_VARIABLES, EnvSettings, left_over_variables
+from remotebackups.config.env import (
+    REMOVED_VARIABLES,
+    SECRET_FIELDS,
+    EnvSettings,
+    left_over_variables,
+)
+from remotebackups.config.loader import ConfigError, config_from_text, format_validation_errors
 from remotebackups.config.schema import HostKeyPolicy
 
 
@@ -230,3 +236,42 @@ def test_editing_from_the_page_needs_a_login(monkeypatch: pytest.MonkeyPatch) ->
     for name, value in SIGN_IN.items():
         monkeypatch.setenv(name, value)
     assert EnvSettings().web_edit_config is True
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("NOTIFY_URL", "hooks.example/abc?token=a-secret-in-the-address"),
+        ("WEB_TOKEN", "tooshort"),
+        ("WEB_SESSION_SECRET", "tooshort"),
+    ],
+)
+def test_a_refused_secret_is_never_shown(
+    monkeypatch: pytest.MonkeyPatch, variable: str, value: str
+) -> None:
+    """The lines go to the container's log, and a webhook's address carries its token."""
+    monkeypatch.setenv(variable, value)
+
+    with pytest.raises(ValidationError) as refused:
+        EnvSettings()
+
+    lines = format_validation_errors(refused.value, SECRET_FIELDS)
+    assert len(lines) == 1 and lines[0].startswith(f"{variable.lower()}: must ")
+    assert value not in lines[0] and "got" not in lines[0]
+
+
+def test_a_refused_value_that_is_no_secret_is_still_shown(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("REMOTE_PORT", "70000")
+    with pytest.raises(ValidationError) as refused:
+        EnvSettings()
+    assert "(got '70000')" in format_validation_errors(refused.value, SECRET_FIELDS)[0]
+
+
+def test_an_empty_host_or_user_is_not_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`REMOTE_HOST=${REMOTE_HOST}` in a compose file gives an empty value when it is unset."""
+    monkeypatch.setenv("REMOTE_HOST", "")
+    monkeypatch.setenv("REMOTE_USER", "  ")
+    env = EnvSettings()
+    assert (env.remote_host, env.remote_user) == (None, None)
+    with pytest.raises(ConfigError, match="REMOTE_HOST and REMOTE_USER are required"):
+        config_from_text("folders:\n  - {source: /data/docs, destination: /mnt/x}\n", env)

@@ -61,12 +61,23 @@ class ConfigError(Exception):
 def load_config(paths: ConfigPaths, env: EnvSettings) -> Config:
     """The effective configuration: the file's settings and the environment's, each from its
     one home, plus what the UI paused."""
-    text = paths.config_file.read_text(encoding="utf-8") if paths.config_file.exists() else ""
-    config = config_from_text(text, env, str(paths.config_file))
+    content = paths.config_file.read_bytes() if paths.config_file.exists() else b""
+    config = config_from_text(decoded(content, str(paths.config_file)), env, str(paths.config_file))
     pauses = Pauses(paths.pauses_file).read()
     config.set_paused(pauses.folders)
     config.set_schedule_paused(pauses.schedule)
     return config
+
+
+def decoded(content: bytes, where: str) -> str:
+    """The file's bytes as text. A file that is not UTF-8 is a problem of the configuration
+    like any other, not a crash of whoever reads it."""
+    try:
+        return content.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ConfigError(
+            [f"{where}: is not UTF-8 text ({exc.reason} at byte {exc.start})"]
+        ) from exc
 
 
 def config_from_text(text: str, env: EnvSettings, where: str = "config.yaml") -> Config:
@@ -149,7 +160,11 @@ def dump_config(config: Config, *, redact: bool) -> str:
     return text
 
 
-def format_validation_errors(exc: ValidationError) -> list[str]:
+def format_validation_errors(
+    exc: ValidationError, secret: frozenset[str] = frozenset()
+) -> list[str]:
+    """One line per problem. A value is shown beside its problem, unless its field is one of
+    `secret`: there the raw text reaches the check before it is wrapped as a secret."""
     problems = []
     for error in exc.errors():
         path = _dotted(error["loc"])
@@ -159,7 +174,7 @@ def format_validation_errors(exc: ValidationError) -> list[str]:
             problems.append(f"{path}: is required")
         else:
             message = error["msg"].removeprefix("Value error, ")
-            shown = _shown_input(error.get("input"))
+            shown = "" if path.partition(".")[0] in secret else _shown_input(error.get("input"))
             problems.append(f"{path}: {message}{shown}")
     return problems
 

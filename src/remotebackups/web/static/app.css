@@ -100,6 +100,9 @@ td.row-actions button + button { margin-left: 6px; }
 .settings label.choice { color: var(--text); font-size: 14px; display: flex; gap: 8px; align-items: center; }
 .settings input:not([type="checkbox"]), .settings select, .settings textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: inherit; width: 100%; }
 .settings textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; resize: vertical; }
+/* Shown, not changed here: the rsync options */
+.settings textarea[readonly] { color: var(--muted); border-style: dashed; }
+.settings fieldset p { margin: 0; }
 .settings-actions { display: flex; gap: 8px; align-items: center; }
 /* On a wide screen the groups stand side by side; one column would be a wall of long fields */
 #settings-form { grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); align-items: start; }

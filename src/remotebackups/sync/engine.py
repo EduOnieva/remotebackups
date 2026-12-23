@@ -241,20 +241,10 @@ class SyncEngine:
             f"Folder {folder.name}: {folder.source} -> {folder.destination}"
             + (" (mirror)" if folder.mirror else ""),
         )
-        if not _source_exists(folder):
+        unfit = _unfit(folder, deleting)
+        if unfit:
             result.status = FolderStatus.FAILED
-            result.message = "source directory not found inside the container"
-            result.finished_at = self._clock.now()
-            log.event("ERROR", f"Folder {folder.name}: {result.message}")
-            return
-        # A bind mount whose host path vanished shows up as an empty directory, and --delete
-        # would then make the backup match it: empty
-        if deleting and _is_empty(folder):
-            result.status = FolderStatus.FAILED
-            result.message = (
-                "source directory is empty inside the container; --delete would empty the "
-                "backup, so rsync was not started"
-            )
+            result.message = unfit
             result.finished_at = self._clock.now()
             log.event("ERROR", f"Folder {folder.name}: {result.message}")
             return
@@ -263,6 +253,17 @@ class SyncEngine:
         exit_code, stats = await self._attempt(command, log)
         retried = False
         if exit_code == VANISHED_FILES and not self._cancel_reason:
+            # The source is looked at again: what made files vanish may have emptied it, and
+            # a second rsync with --delete would then empty the backup
+            unfit = _unfit(folder, deleting)
+            if unfit:
+                result.exit_code = exit_code
+                result.stats = stats
+                result.status = FolderStatus.FAILED
+                result.message = f"files vanished while they were copied, and then: {unfit}"
+                result.finished_at = self._clock.now()
+                log.event("ERROR", f"Folder {folder.name}: {result.message}")
+                return
             # A folder that changed while rsync read it. A second pass usually finds it at
             # rest, and what the first pass copied is not copied again
             retried = True
@@ -272,7 +273,8 @@ class SyncEngine:
                 f"{VANISHED_FILES}); trying this folder once more",
             )
             exit_code, again = await self._attempt(command, log)
-            stats = add_tries(stats, again)
+            # A dry run moves nothing, so its two tries list the same files: the second counts
+            stats = (again or stats) if record.dry_run else add_tries(stats, again)
 
         result.exit_code = exit_code
         result.stats = stats
@@ -358,6 +360,20 @@ def try_run_lock(runs_dir: Path) -> IO[str] | None:
         handle.close()
         return None
     return handle
+
+
+def _unfit(folder: FolderConfig, deleting: bool) -> str | None:
+    """Why this folder's rsync must not be started; None when it may."""
+    if not _source_exists(folder):
+        return "source directory not found inside the container"
+    # A bind mount whose host path vanished shows up as an empty directory, and --delete
+    # would then make the backup match it: empty
+    if deleting and _is_empty(folder):
+        return (
+            "source directory is empty inside the container; --delete would empty the "
+            "backup, so rsync was not started"
+        )
+    return None
 
 
 def _source_exists(folder: FolderConfig) -> bool:

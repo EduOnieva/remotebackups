@@ -18,7 +18,7 @@ from remotebackups.config import ConfigError, EnvSettings
 from remotebackups.config.paused import Pauses
 from remotebackups.paths import ConfigPaths
 from remotebackups.scheduler import CronScheduler
-from remotebackups.sync import RunOptions, RunOutcome, RunTrigger, try_run_lock
+from remotebackups.sync import RunOptions, RunOutcome, RunRecord, RunTrigger, try_run_lock
 from tests.fakes.clock import FakeClock
 from tests.fakes.control import FakeBinaries
 from tests.fakes.webhook import Receiver
@@ -137,6 +137,23 @@ async def test_health_asks_the_scheduler_whether_the_copies_have_stopped(
     clock.advance(2 * 3600)
     reason = app.copies_stopped()
     assert reason is not None and reason.startswith("the copies have stopped: no good run since")
+
+    # A good run makes it healthy, and it stays so when its record is cleared from the history
+    assert app.history is not None
+    good = RunRecord(
+        id=app.history.new_run_id(),
+        trigger=RunTrigger.MANUAL,
+        delete=False,
+        dry_run=False,
+        started_at=clock.now() - timedelta(minutes=5),
+        finished_at=clock.now(),
+        outcome=RunOutcome.COMPLETED,
+    )
+    app.history.save(good)
+    assert app.copies_stopped() is None
+    app.history.clear()
+    assert app.history.last_good() is None
+    assert app.copies_stopped() is None, "the last good run is remembered beyond its record"
     app.request_shutdown("test")
     assert await task == 0
 

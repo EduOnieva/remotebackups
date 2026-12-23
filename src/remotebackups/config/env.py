@@ -9,7 +9,7 @@ import ipaddress
 import os
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Self
+from typing import Any, Self, get_args
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, SecretStr, field_validator, model_validator
@@ -149,6 +149,12 @@ class EnvSettings(BaseSettings):
         except ValueError as exc:
             raise ValueError("must be an IPv4 or IPv6 address, such as 127.0.0.1 or ::") from exc
 
+    @field_validator("remote_host", "remote_user")
+    @classmethod
+    def blank_is_unset(cls, value: str | None) -> str | None:
+        # `REMOTE_HOST=${REMOTE_HOST}` in a compose file gives an empty value, not none
+        return (value.strip() or None) if value is not None else None
+
     @field_validator("web_token", "web_read_token")
     @classmethod
     def long_enough(cls, value: SecretStr | None) -> SecretStr | None:
@@ -236,3 +242,13 @@ class EnvSettings(BaseSettings):
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise ValueError("is not a known IANA timezone") from exc
         return value
+
+
+def _is_secret(annotation: object) -> bool:
+    return annotation is SecretStr or SecretStr in get_args(annotation)
+
+
+# A refused value of one of these is never shown: the message goes to the container's log
+SECRET_FIELDS = frozenset(
+    name for name, field in EnvSettings.model_fields.items() if _is_secret(field.annotation)
+)

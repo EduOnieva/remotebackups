@@ -5,6 +5,7 @@
 // folderRowExtras). Two rules keep a file that is also edited by hand safe. A save names the
 // file it was loaded from, so one that changed meanwhile is never written over. And a save
 // changes only the fields a person touched: every other key goes back as it was loaded.
+// The rsync options are shown read-only: the server refuses a save that changes one.
 
 let settings = null;       // { base, values, environment } as the API gave it last; null: not loaded
 let loadError = "";        // why it is not loaded
@@ -156,14 +157,15 @@ async function saveGeneral(event) {
   event.preventDefault();
   if (!settings) return;
   const list = $("settings-problems");
-  const button = $("settings-save");
+  const form = $("settings-form");
   showProblems(list, []);
-  // Until the answer is in, and the file read again after a refusal: a second click in
-  // between would be a save from a form that is behind the file
-  button.disabled = true;
+  const values = withEdits(form, structuredClone(settings.values));
+  // Greyed until the answer is in, and the file read again after a refusal: a second click
+  // in between would be a save from a form that is behind the file, and what was typed in
+  // between would be neither saved nor kept
+  usable(false);
   try {
-    const form = $("settings-form");
-    const answer = await putSettings(withEdits(form, structuredClone(settings.values)));
+    const answer = await putSettings(values);
     if (answer.status === 200) {
       fill(form, answer.body.values);
       saved(answer.body, "Settings");
@@ -173,7 +175,7 @@ async function saveGeneral(event) {
       showProblems(list, problemsOf(answer));
     }
   } finally {
-    button.disabled = !settings;
+    usable(Boolean(settings));
   }
 }
 

@@ -64,8 +64,9 @@ services:
 The UI keeps no accounts of its own. It starts and stops backups, deletes history and shows
 your paths, so it belongs where only you can reach it: on the tailnet, on the LAN, or behind
 a reverse proxy. Do not publish port 8080 on a public address. Three optional locks go on
-top, alone or together: `WEB_TOKEN`, a sign-in with your own OpenID Connect provider, and a
-read-only token for dashboards. With none set, the page is open to whoever reaches it.
+top: `WEB_TOKEN`, a sign-in with your own OpenID Connect provider, or both, and beside
+either of them a read-only token for dashboards. With none set, the page is open to whoever
+reaches it.
 
 `WEB_TOKEN` is a second lock, not a reason to publish the port. When it is set, everything
 wants the token except `/healthz` (Docker's own check), the page's static files and the
@@ -82,10 +83,13 @@ login page:
 With `WEB_EDIT_CONFIG=true` the page can also change `config.yaml` ([[Configuration]]), and
 then a login is worth more: whoever holds it can point a folder entry at any path the
 container can read, and with `mirror: true` can replace what a destination folder holds.
-Three things keep that inside bounds. It is off unless switched on, and refused without a
+Four things keep that inside bounds. It is off unless switched on, and refused without a
 login. The destination, its keys and the webhook live in the environment, which the page
-cannot change, so nothing can be sent elsewhere. And `ALLOW_DELETE=false`, also in the
-environment, locks the instance against every deletion, whatever the file says.
+cannot change, so nothing can be sent elsewhere. The rsync options cannot be changed from
+the page either: an option could make rsync print a file's lines into a run's log, the key
+or a secret among them, or run a command on the destination. And `ALLOW_DELETE=false`, also
+in the environment, locks the instance against every deletion the tool itself would make,
+whatever the file says.
 
 ## Signing in with an OpenID Connect provider
 

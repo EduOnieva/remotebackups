@@ -61,6 +61,7 @@ class Application:
         self.clock: Clock = clock or SystemClock()
         self.tz = ZoneInfo(env.tz)
         self.started_at: datetime | None = None
+        self._last_good: datetime | None = None
         self.remote_status = RemoteStatus(None, "not checked yet", None)
         self._shutdown = asyncio.Event()
         self._shutdown_reason = ""
@@ -264,10 +265,14 @@ class Application:
             return None
         assert self.started_at is not None
         good = self.history.last_good()
+        # Remembered here, so that clearing the history or pruning old runs takes the record
+        # away without making a healthy instance look stopped
+        if good is not None and (self._last_good is None or good.started_at > self._last_good):
+            self._last_good = good.started_at
         return self.scheduler.copies_stopped(
             started_at=self.started_at,
             run_active=self.engine.current is not None,
-            last_good=good.started_at if good else None,
+            last_good=self._last_good,
         )
 
     async def probe_when_idle(self) -> None:
