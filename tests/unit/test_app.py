@@ -51,6 +51,12 @@ def alive(scheduler: CronScheduler) -> bool:
     return scheduler.alive
 
 
+@pytest.fixture(autouse=True)
+def a_free_port(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests start the whole service, and something else may listen on its usual port."""
+    monkeypatch.setenv("WEB_PORT", "0")
+
+
 async def wait_for(condition: Callable[[], bool], timeout: float = 5) -> None:
     async with asyncio.timeout(timeout):
         while not condition():
@@ -91,7 +97,6 @@ async def test_sigterm_stops_the_active_run_and_exits_zero(
 async def test_web_server_answers_health_and_status(
     configured: Path, paths: ConfigPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("WEB_PORT", "0")  # let the OS pick a free port
     app = Application(EnvSettings(), paths)
     task = asyncio.create_task(app.run())
     await wait_for(lambda: app.web_port is not None and app.remote_status.ok is not None)
@@ -330,7 +335,6 @@ async def test_web_host_narrows_the_listening_address(
     configured: Path, paths: ConfigPaths, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("WEB_HOST", "127.0.0.1")
-    monkeypatch.setenv("WEB_PORT", "0")
     app = Application(EnvSettings(), paths)
     task = asyncio.create_task(app.run())
     await wait_for(lambda: app.web_port is not None)

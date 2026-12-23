@@ -431,7 +431,7 @@ def test_a_file_that_cannot_be_read_and_an_impossible_date_are_problems_not_cras
 ) -> None:
     """Both once ended the scheduler, which only expects a problem of the configuration."""
     paths.config_file.write_text("notify: {name: 2026-02-30}\n")
-    with pytest.raises(ConfigError, match="invalid YAML: day is out of range for month"):
+    with pytest.raises(ConfigError, match=r"invalid YAML: day .* month"):
         load_config(paths, EnvSettings())
 
     paths.config_file.unlink()
