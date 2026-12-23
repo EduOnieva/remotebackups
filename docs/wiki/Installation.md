@@ -188,7 +188,8 @@ folder and this same line.
 Published on Docker Hub (`eduonieva/remotebackups`) and GHCR (`ghcr.io/eduonieva/remotebackups`)
 for amd64 and arm64. The release tags are rebuilt every Tuesday from the same code, so
 Alpine's fixes for the image's system packages arrive with a `docker compose pull`; a newer
-Python or library arrives with a release. The runtime image carries no pip; the only Python
+Python or library arrives with a release, except a security fix of a library that is a patch
+update, which is published by itself once the tests pass on it. The runtime image carries no pip; the only Python
 packages in it are the application's own.
 
 Updating is `docker compose pull && docker compose up -d`; it cancels a run in progress, so

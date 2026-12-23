@@ -1,6 +1,9 @@
 # Version updates wait 14 days after a release (a hijacked release is usually pulled within
 # days) and open against develop, where work lands. Security updates ignore both settings:
-# they open against main at once, and are retargeted to develop to ship with the next release.
+# they open against main at once, and the workflow "Security updates" says what happens to
+# them.
+# Minor and patch updates of one kind come as one pull request; a major one comes by itself,
+# so that a breaking update is never one line among five.
 # This file is read from main, so a change here takes effect with the release that carries it.
 version: 2
 updates:
@@ -14,6 +17,7 @@ updates:
     groups:
       python:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
   - package-ecosystem: github-actions
     directory: /
     target-branch: develop
@@ -24,6 +28,7 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
   - package-ecosystem: docker
     directories: ["/", "/compose", "/compose/sshd"]
     target-branch: develop
@@ -34,6 +39,7 @@ updates:
     groups:
       images:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
     ignore:
       # Patch releases only: the image moves to a new Python minor by hand, once every
       # dependency ships a wheel for it on Alpine, which the build refuses to do without
@@ -50,3 +56,4 @@ updates:
     groups:
       compose-images:
         patterns: ["*"]
+        update-types: ["minor", "patch"]

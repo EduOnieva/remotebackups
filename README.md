@@ -359,7 +359,8 @@ Linux host.
   (`eduonieva/remotebackups`) and GHCR (`ghcr.io/eduonieva/remotebackups`), for amd64 and arm64.
   The release tags are rebuilt every Tuesday from the same code, so Alpine's fixes for the
   image's system packages arrive with a `pull`; a newer Python or library arrives with a
-  release. The image carries no pip, so the only Python packages in it are the application's
+  release, except a security fix of a library that is a patch update, which is published by
+  itself once the tests pass on it. The image carries no pip, so the only Python packages in it are the application's
   own.
 - **CLI.** `docker exec remotebackups remotebackups check-config | print-config --redact |
   print-example-config | run-once [--delete] [--dry-run] [--folder NAME] | healthcheck |

@@ -52,6 +52,7 @@ tests/
   page/           the page in a browser through Playwright, against the same app in uvicorn
   integration/    against the compose stack: real sshd, key and password users, a stop mid-run
 compose/          the integration stack, its sshd image, make run's override, and the pin of the actionlint image
+scripts/          only_patch_updates.py: reads a Dependabot commit for the workflow "Security updates"
 docs/wiki/        these pages; pushed to the GitHub wiki
 ```
 
@@ -99,6 +100,7 @@ to `main` and `develop` and on tags:
 | push to `main` | `latest` |
 | tag `vX.Y` | `X.Y` and `X` |
 | every Tuesday, and on demand | `latest`, `X.Y` and `X` rebuilt from `main` |
+| a patch security update merged by itself (below) | `latest`, `X.Y` and `X` rebuilt from `main`, then `develop` |
 
 Nothing is pushed before it is tested: the Release workflow first builds the amd64 image and
 runs the integration stack against it, and the amd64 image it then pushes is that same
@@ -122,9 +124,8 @@ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy image
 
 Actions are pinned to commit SHAs; Dependabot keeps them, the Python lock file, the base
 images and the images named in the test and demo compose files current, grouped, with a
-14-day cooldown after a release. Its configuration is read from `main`, and its security
-updates ignore the cooldown and the target branch: they open against `main` at once, so
-retarget them to `develop` (`gh pr edit N --base develop`) to ship with the next release.
+14-day cooldown after a release; a major update comes by itself, and a security fix follows
+its own path (below). Its configuration is read from `main`.
 
 The workflows hold only what they need. Neither has a permission at the workflow level
 beyond reading the code, the release job alone may write packages, no checkout leaves its
@@ -138,6 +139,40 @@ In the repository's settings, rulesets keep `main` from being force-pushed or de
 `v*` tags from being moved or deleted, a workflow that declares no permissions gets a
 read-only token, and CodeQL's default setup scans the Python, the JavaScript and the
 workflows on `main` and on pull requests into it.
+
+## Updates of what remotebackups depends on
+
+Three things keep the published images current, each in its own way:
+
+| What | How it arrives |
+|---|---|
+| The Alpine packages | By themselves, at every build: so every Tuesday at the latest |
+| A newer version of a Python package, an Action or an image | Dependabot opens a pull request against `develop`, weekly, 14 days after the version came out. Minor and patch updates come together, a major one by itself. A person merges it; it is in `latest` at the next release |
+| A **security fix** for a Python package | Dependabot opens a pull request against `main` at once, without the 14 days. A **patch** update (1.2.3 to 1.2.4) merges by itself when CI is green; anything bigger waits for a person |
+
+The third row is the workflow *Security updates*. It merges a pull request only when CI
+succeeded on it, Dependabot opened it against `main`, it has one commit of Dependabot's that
+changes nothing but `pyproject.toml` and `uv.lock`, and every update in it is a patch. Then
+it starts the Release workflow on `main`, which tests the image and publishes `latest`,
+`X.Y` and `X`, merges `main` into `develop`, and starts Release there for the `develop`
+image. When that last merge does not go through by itself, the run says so, and it is done
+by hand.
+
+- **What a patch is** is read from Dependabot's commit message by
+  `scripts/only_patch_updates.py`, which says no to whatever is unclear. For a package the
+  project names itself, Dependabot states the kind of update. For a package that only
+  another package asks for, it does not: there the two versions in the message decide, and
+  only a plain three-part version whose last part grew counts.
+- **It needs two settings of the repository:** *Dependabot alerts* and *Dependabot security
+  updates*. Without them no such pull request is ever opened, and the workflow does nothing.
+- **A fix that comes as a minor or a major update is not merged:** its pull request stays
+  open, with CI's result on it. Move it to `develop` (`gh pr edit N --base develop`) to ship
+  it with the next release, or merge it by hand.
+- **After such a merge `main` has a commit that no release names.** The image still says the
+  version of the last release, as it does after a Tuesday rebuild.
+- **The workflow never runs a pull request's code.** It runs from its copy on `main`, checks
+  out `main` only, and changes things through GitHub's API, so its token is never in a
+  working copy.
 
 ## Branches and releases
 

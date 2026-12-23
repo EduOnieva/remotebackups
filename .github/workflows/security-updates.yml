@@ -1,0 +1,94 @@
+name: Security updates
+
+# A security fix for a Python package reaches the published images without waiting for a
+# person, when it is a patch update (1.2.3 -> 1.2.4) and CI is green on it.
+#
+# Dependabot opens a security update against the default branch, main. This workflow runs when
+# CI has finished. It merges the pull request only if all of this holds:
+#   - CI succeeded, on a pull request that Dependabot opened against main;
+#   - it has one commit, Dependabot's own, and changes nothing but pyproject.toml and uv.lock;
+#   - every update in it is a patch (scripts/only_patch_updates.py reads the commit message).
+# Everything else, a minor or a major update included, stays open for a person.
+#
+# What a workflow does with its own token starts no other workflow, except one that is started
+# by hand. So after the merge this one starts Release itself, which publishes `latest`, X.Y and
+# X from main. Then it merges main into develop, so that the two do not drift apart, and
+# starts Release there for the `develop` image.
+#
+# It runs from the copy of this file on main, never from a pull request, and it never checks
+# out or runs a pull request's code: that is what makes this trigger safe to use here.
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] only main is checked out, never the pull request
+    workflows: [CI]
+    types: [completed]
+
+# Nothing by default: the job below states what it needs
+permissions: {}
+
+# One at a time, and none dropped: two fixes that arrive together are merged in turn
+concurrency:
+  group: security-updates
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    name: merge a patch security update
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # merge the pull request, and main into develop
+      pull-requests: write # merge the pull request
+      actions: write # start Release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      # main, as it is: the script below comes from here, not from the pull request. Every
+      # change goes through the API, so no step pushes with git and the token is not left
+      # in .git/config
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - id: check
+        name: is it a patch security update?
+        run: |
+          leave() { echo "Left for a person: $*"; exit 0; }
+          number="$(gh pr list --state open --base main --author app/dependabot \
+            --json number,headRefOid --jq ".[] | select(.headRefOid == \"$HEAD_SHA\") | .number")"
+          [ -n "$number" ] || leave "no open Dependabot pull request against main at $HEAD_SHA"
+          pr="$(gh pr view "$number" --json commits,files)"
+          authors="$(jq -r '[.commits[].authors[].login] | join(" ")' <<<"$pr")"
+          [ "$authors" = "dependabot[bot]" ] || leave "#$number has commits by: $authors"
+          files="$(jq -r '[.files[].path] | sort | join(" ")' <<<"$pr")"
+          case "$files" in
+            "pyproject.toml uv.lock" | "uv.lock") ;;
+            *) leave "#$number changes: $files" ;;
+          esac
+          gh api "repos/$GH_REPO/commits/$HEAD_SHA" --jq .commit.message \
+            | python3 scripts/only_patch_updates.py || leave "#$number is more than a patch update"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
+      - name: merge it, and publish the images from main
+        if: steps.check.outputs.number
+        env:
+          NUMBER: ${{ steps.check.outputs.number }}
+        run: |
+          gh pr merge "$NUMBER" --merge --match-head-commit "$HEAD_SHA"
+          gh workflow run release.yml --ref main
+
+      - name: bring develop up to main
+        if: steps.check.outputs.number
+        run: |
+          if gh api --method POST "repos/$GH_REPO/merges" -f base=develop -f head=main \
+            -f commit_message="Merge main into develop after a security update" >/dev/null; then
+            gh workflow run release.yml --ref develop
+          else
+            # develop often has newer versions of the same packages: a person merges then
+            echo "::warning::main could not be merged into develop by itself. Merge it by hand."
+          fi

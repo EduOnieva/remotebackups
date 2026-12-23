@@ -18,4 +18,5 @@ Please do not describe it in a public pull request. Expect an answer within a we
 
 The newest release only: `latest`, which is also the newest `X.Y` tag. A fix ships as a new
 release, and the weekly rebuild of the release tags picks up Alpine's fixes for the image's
-system packages on its own.
+system packages on its own. A security fix of a Python package that is a patch update is
+merged and published by itself, as soon as the tests pass on it.

@@ -1,5 +1,5 @@
 UV ?= uv
-PY_TARGETS := src/remotebackups tests
+PY_TARGETS := src/remotebackups tests scripts
 IMAGE ?= remotebackups:dev
 TEST_STACK := docker compose -f compose/docker-compose.test.yml
 # Services the integration run builds; empty builds them all. CI loads the app image its

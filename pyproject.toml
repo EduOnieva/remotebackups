@@ -99,6 +99,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "src/remotebackups/cli.py" = ["T20"]
+"scripts/**" = ["T20"]
 "tests/**" = ["ANN", "PLR2004", "ASYNC109", "ASYNC110", "ASYNC240"]
 "tests/integration/**" = ["ANN", "PLR2004", "S"]
 
@@ -109,7 +110,7 @@ known-first-party = ["remotebackups"]
 strict = true
 python_version = "3.13"
 plugins = ["pydantic.mypy"]
-files = ["src/remotebackups", "tests"]
+files = ["src/remotebackups", "tests", "scripts"]
 mypy_path = "src"
 explicit_package_bases = true
 warn_unreachable = true

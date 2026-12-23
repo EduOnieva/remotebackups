@@ -56,6 +56,7 @@ tests/
   web/          every endpoint through httpx against the ASGI app
   page/         the page in a browser (Playwright); the web fakes both share are in tests/fakes/web.py
   integration/  against the compose stack in compose/
+scripts/        only_patch_updates.py: reads a Dependabot commit for the workflow "Security updates"
 docs/wiki/      the guides (pushed to the GitHub wiki by hand)
 ```
  
@@ -123,6 +124,7 @@ docs/wiki/      the guides (pushed to the GitHub wiki by hand)
 - The image installs no dependency group (`uv sync --no-default-groups`): `dev` and `page` are installed by default everywhere else.
 - The image is Alpine, one layer, read-only at run time, with every capability dropped but the one that reading other users' files needs (`DAC_READ_SEARCH`); `/config` on the host belongs to root. Do not add anything that needs more.
 - GitHub Actions are pinned to commit SHAs; leave them to Dependabot.
+- A security fix of a Python package that is a patch update merges into `main` and is published without a person: the workflow *Security updates* and `scripts/only_patch_updates.py` (decided on 23 December 2026). Whatever is unclear there is a "no"; do not widen what it merges without asking.
  
 ## Git
  
