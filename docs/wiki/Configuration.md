@@ -195,6 +195,12 @@ flags, the excludes (global, then the folder's), `rsync.extra_options`, then the
 `..`. Both get a trailing slash on the command line, so the folder's contents land in the
 destination, not the folder itself.
 
+A space or any other sign in a `destination` is safe: rsync hands the path to the
+destination as one path. Three signs are the exception, `*`, `?` and `[`: the destination's
+shell reads them as wildcards, as it does for any rsync. For a folder whose path has one,
+`-s` in its `extra_options` makes them plain letters; a key limited with `rrsync` refuses
+that option, so there the folder needs another name.
+
 `name` defaults to the last part of `source` and must be unique, contain no `/` and have no
 leading or trailing spaces; a folder whose `source` is `/` needs one. It is what the UI, the logs
 and the API use, and what `run-once --folder` and the `folders` field of `POST /api/runs`
