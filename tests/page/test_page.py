@@ -799,6 +799,9 @@ def test_while_the_file_is_invalid_the_form_is_greyed_and_says_why(
     broken = valid + "schedule: {cron: whenever}\n"
     paths.config_file.write_text(broken)
     log_in_to(page, editing_server)
+    # The red bar comes in after the page's first call and moves everything below it: wait
+    # for it, or the click on the card lands where the card was
+    expect(page.locator("#config-error")).to_be_visible()
     page.locator("#settings-card summary").click()
 
     problems = page.locator("#settings-problems li")
