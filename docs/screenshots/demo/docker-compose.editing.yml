@@ -1,0 +1,7 @@
+# Laid over docker-compose.yml for the one picture of the settings editor: a login and the
+# switch. The token is the demo's own and opens nothing else.
+services:
+  app:
+    environment:
+      - WEB_TOKEN=a-token-of-the-screenshot-stack
+      - WEB_EDIT_CONFIG=true

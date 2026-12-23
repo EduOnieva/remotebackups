@@ -82,7 +82,8 @@ def make_run(started: datetime, trigger: RunTrigger, *, delete=False, dry_run=Fa
             res.status, res.message = FolderStatus.SKIPPED, "run cancelled (user)"
             results.append(res); continue
         res.started_at = t
-        log.append(f"{t:%Y-%m-%d %H:%M:%S} [INFO] Folder {name}: /data/{name} -> {FOLDERS[name][0]}")
+        # As the application writes it: every line of a folder starts with the folder's name
+        log.append(f"{name} | {t:%Y-%m-%d %H:%M:%S} [INFO] Folder {name}: /data/{name} -> {FOLDERS[name][0]}")
         files = int(random.randint(0, 40) * activity) if name != "videos" else int(random.choice([0, 0, 1, 2]) * activity)
         sent = files * random.randint(50_000, 3_000_000) if name != "videos" else files * 1_900_000_000
         deleted = random.randint(2, 30) if delete and name in ("documents", "projects", "nextcloud") else 0
@@ -90,12 +91,13 @@ def make_run(started: datetime, trigger: RunTrigger, *, delete=False, dry_run=Fa
         flags = (" --delete" if delete and name != "paperless" else "") + (" --dry-run" if dry_run else "")
         exit_code = 23 if name == failing else 0
         body = rsync_log(name, flags, files, sent if not dry_run else sent, max(0, files - 2), deleted, SIZES[name], exit_code)
-        log += body
+        body[0] = f"{t:%Y-%m-%d %H:%M:%S} [INFO] {body[0]}"
+        log += [f"{name} | {line}" for line in body]
         duration = timedelta(seconds=random.uniform(3, 20) + (sent / 40_000_000 if not dry_run else sent / 400_000_000))
         if name == cancel_at:
             duration = timedelta(seconds=random.uniform(40, 90))
             t2 = t + duration
-            log.append(f"{t2:%Y-%m-%d %H:%M:%S} [WARN] Folder {name}: interrupted by stop (user); rsync exit 255")
+            log.append(f"{name} | {t2:%Y-%m-%d %H:%M:%S} [WARN] Folder {name}: interrupted by stop (user); rsync exit 255")
             res.status, res.exit_code, res.message = FolderStatus.CANCELLED, 255, "interrupted by stop (user); rsync exit 255"
             res.finished_at = t2; cancelled = True; t = t2; results.append(res); continue
         t2 = t + duration
@@ -106,10 +108,10 @@ def make_run(started: datetime, trigger: RunTrigger, *, delete=False, dry_run=Fa
         res.finished_at = t2
         if exit_code:
             res.status, res.message = FolderStatus.FAILED, "rsync exit 23: partial transfer due to error (see the rsync messages above)"
-            log.append(f"{t2:%Y-%m-%d %H:%M:%S} [ERROR] Folder {name}: {res.message}")
+            log.append(f"{name} | {t2:%Y-%m-%d %H:%M:%S} [ERROR] Folder {name}: {res.message}")
         else:
             res.status = FolderStatus.OK
-            log.append(f"{t2:%Y-%m-%d %H:%M:%S} [INFO] Folder {name}: done")
+            log.append(f"{name} | {t2:%Y-%m-%d %H:%M:%S} [INFO] Folder {name}: done")
         t = t2
         results.append(res)
     record = RunRecord(id=run_id(started), trigger=trigger, delete=delete, dry_run=dry_run, started_at=started, finished_at=t,

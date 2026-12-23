@@ -14,6 +14,11 @@ const send = (method, params = {}, sessionId) => new Promise((r) => { ws.send(JS
 const { targetId } = await send("Target.createTarget", { url: "about:blank" });
 const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
 await send("Emulation.setDeviceMetricsOverride", { width: +w, height: +h, deviceScaleFactor: +scale, mobile: mobile === "1" }, sessionId);
+// SHOT_BEARER: a page behind WEB_TOKEN, opened with the token on every request, as a script would
+if (process.env.SHOT_BEARER) {
+  await send("Network.enable", {}, sessionId);
+  await send("Network.setExtraHTTPHeaders", { headers: { Authorization: `Bearer ${process.env.SHOT_BEARER}` } }, sessionId);
+}
 await send("Page.navigate", { url }, sessionId);
 await new Promise((r) => setTimeout(r, 2500));
 if (prep) { await send("Runtime.evaluate", { expression: prep, awaitPromise: true }, sessionId); await new Promise((r) => setTimeout(r, 1200)); }

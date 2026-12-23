@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Retake the three README screenshots from the demo stack. Run from this directory after
+# Retake the four README screenshots from the demo stack. Run from this directory after
 # `make build` at the repository root. Needs docker compose, uv, node 22+ and google-chrome.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -45,4 +45,10 @@ post PUT /api/schedule '{"paused": false}' >/dev/null
 sleep 7
 node shot.mjs $URL/ 1920 1000 2 0 ../overview.png "$OPEN"
 node shot.mjs $URL/ 400 800 2 1 ../phone.png "$PHONE"
+
+# The settings editor exists only behind a login: the same stack once more with both set
+docker compose -f docker-compose.yml -f docker-compose.editing.yml up -d app >/dev/null 2>&1
+for _ in $(seq 1 60); do curl -sf $URL/healthz >/dev/null && break; sleep 1; done
+EDITOR='document.querySelectorAll("main > *").forEach(e => { e.style.display = ["folders-card", "settings-card"].includes(e.id) ? "" : "none"; }); document.querySelectorAll("#folders-card, #settings-card").forEach(d => d.open = true); ""'
+SHOT_BEARER=a-token-of-the-screenshot-stack node shot.mjs $URL/ 1920 1000 2 0 ../settings.png "$EDITOR"
 echo "done: $(docker run --rm remotebackups:dev --version)"
