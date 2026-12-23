@@ -1,5 +1,9 @@
+import errno
+import logging
 from datetime import timedelta
 from pathlib import Path
+
+import pytest
 
 from remotebackups.sync.history import ABORTED_LINE, RunHistory
 from remotebackups.sync.models import (
@@ -25,6 +29,10 @@ def record(history: RunHistory, clock: FakeClock, **overrides: object) -> RunRec
     history.save(rec)
     history.log_path(rec.id).write_text("log\n")
     return rec
+
+
+def docs(status: FolderStatus = FolderStatus.OK) -> FolderResult:
+    return FolderResult(name="docs", source="/data/docs", destination="/mnt/d", status=status)
 
 
 def test_ids_sort_chronologically(tmp_path: Path, clock: FakeClock) -> None:
@@ -116,17 +124,19 @@ def test_the_last_good_run_is_a_real_one_with_no_failed_folder(
     history = RunHistory(tmp_path, clock)
     assert history.last_good() is None
 
-    good = record(history, clock)
-    for later in (
+    good = record(history, clock, folders=[docs()])
+    not_good: list[dict[str, object]] = [
         {"outcome": RunOutcome.COMPLETED_WITH_ERRORS},
         {"outcome": RunOutcome.CANCELLED},
         {"outcome": RunOutcome.FAILED},
         {"outcome": RunOutcome.ABORTED},
         {"outcome": RunOutcome.RUNNING},
         {"dry_run": True},  # completed, and copied nothing
-    ):
+        {"folders": []},  # the same: every folder was paused
+    ]
+    for later in not_good:
         clock.advance(60)
-        record(history, clock, **later)
+        record(history, clock, **{"folders": [docs()], **later})
     (tmp_path / "20991231T000000Z-beef.json").write_text("not a record")
 
     found = history.last_good()
@@ -134,15 +144,7 @@ def test_the_last_good_run_is_a_real_one_with_no_failed_folder(
 
     # A warning does not count against a run
     clock.advance(60)
-    warned = record(
-        history,
-        clock,
-        folders=[
-            FolderResult(
-                name="docs", source="/data/docs", destination="/mnt/d", status=FolderStatus.WARNING
-            )
-        ],
-    )
+    warned = record(history, clock, folders=[docs(FolderStatus.WARNING)])
     found = history.last_good()
     assert found is not None and found.id == warned.id
 
@@ -162,3 +164,82 @@ def test_runs_are_listed_in_pages_newest_first(tmp_path: Path, clock: FakeClock)
     assert [r.id for r in history.list_runs(limit=2, offset=4)] == newest_first[4:]
     assert history.list_runs(limit=2, offset=10) == []
     assert [r.id for r in history.list_runs()] == newest_first
+
+
+def no_room(rec: RunRecord) -> None:
+    raise OSError(errno.ENOSPC, "No space left on device")
+
+
+def test_what_the_disk_does_not_take_is_kept_in_memory_and_written_later(
+    tmp_path: Path,
+    clock: FakeClock,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    history = RunHistory(tmp_path, clock)
+    writing = history._write
+    monkeypatch.setattr(history, "_write", no_room)
+    with caplog.at_level(logging.INFO, logger="remotebackups.sync.history"):
+        first = record(history, clock, folders=[docs()])
+        clock.advance(60)
+        second = record(history, clock, folders=[docs()])
+
+        assert list(tmp_path.glob("*.json")) == []
+        # Whoever reads the history sees both all the same
+        assert history.get(first.id) == first and history.count() == 2
+        assert [r.id for r in history.list_runs()] == [second.id, first.id]
+        assert history.last_good() == second
+
+        monkeypatch.setattr(history, "_write", writing)
+        clock.advance(60)
+        third = record(history, clock)
+
+    assert sorted(p.stem for p in tmp_path.glob("*.json")) == [first.id, second.id, third.id]
+    assert [entry.getMessage() for entry in caplog.records] == [
+        "The run history cannot be written and is kept in memory: "
+        "[Errno 28] No space left on device",
+        "The run history can be written again",
+    ]
+
+
+def test_half_a_record_is_not_left_behind(
+    tmp_path: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    history = RunHistory(tmp_path, clock)
+
+    def fails(self: Path, target: Path) -> Path:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(Path, "replace", fails)
+    kept = record(history, clock)
+
+    assert list(tmp_path.glob("*.tmp")) == []
+    assert history.get(kept.id) == kept
+
+
+def test_old_runs_that_cannot_be_deleted_are_a_warning_not_a_crash(
+    tmp_path: Path,
+    clock: FakeClock,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    history = RunHistory(tmp_path, clock)
+    record(history, clock, started_at=clock.now() - timedelta(days=41))
+
+    def refuses(self: Path, missing_ok: bool = False) -> None:
+        raise OSError(errno.EROFS, "Read-only file system")
+
+    monkeypatch.setattr(Path, "unlink", refuses)
+    assert history.prune(40) == 0
+    assert "Old runs cannot be deleted: [Errno 30] Read-only file system" in caplog.text
+
+
+def test_an_unfinished_run_is_closed_also_when_its_log_takes_no_more(
+    tmp_path: Path, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Else a service whose disk is full would crash at every start."""
+    history = RunHistory(tmp_path, clock)
+    crashed = record(history, clock, outcome=RunOutcome.RUNNING)
+    monkeypatch.setattr(history, "log_path", lambda run_id: Path("/dev/full"))
+
+    assert [r.id for r in history.reconcile_unfinished()] == [crashed.id]

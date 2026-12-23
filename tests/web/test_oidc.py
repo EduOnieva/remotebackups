@@ -197,6 +197,36 @@ async def test_a_provider_that_signs_with_the_client_secret_is_refused(
     assert "Select a signing key" in (await http.get("/login?problem=key")).text
 
 
+async def test_a_provider_that_offers_the_client_secret_beside_a_real_key_is_fine(
+    http: AsyncClient, provider: FakeProvider
+) -> None:
+    """The list says what the provider can do, not what it does here."""
+    provider.algorithms = ["HS256", "RS256"]
+    assert (await sign_in(http, provider)).headers["location"] == "/"
+
+
+@pytest.mark.parametrize("wrong", ["signed with the client secret", "signed with the public key"])
+async def test_even_then_a_token_without_the_providers_key_is_refused(
+    http: AsyncClient, provider: FakeProvider, wrong: str
+) -> None:
+    provider.algorithms, provider.wrong = ["HS256", "RS256"], wrong
+    assert (await sign_in(http, provider)).headers["location"] == "/login?problem=key"
+    assert (await http.get("/api/status")).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("claim", "lands"),
+    [("backup-admins", "/"), ("not-backup-admins", "/login?problem=group")],
+)
+async def test_a_groups_claim_that_is_one_text_is_one_name(
+    make_app: Callable[..., FastAPI], provider: FakeProvider, claim: str, lands: str
+) -> None:
+    """Looked for inside a text, a part of another group's name would let its members in."""
+    provider.groups = claim  # type: ignore[assignment]
+    async with browser(make_app(group="backup-admins")) as person:
+        assert (await sign_in(person, provider)).headers["location"] == lands
+
+
 async def test_a_discovery_document_of_another_issuer_is_refused(
     harness: Harness, provider: FakeProvider, caplog: pytest.LogCaptureFixture
 ) -> None:

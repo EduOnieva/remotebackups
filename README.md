@@ -104,8 +104,9 @@ through Tailscale, or a machine on your LAN.
    [`docker-compose.tailscale.yaml`](https://github.com/EduOnieva/remotebackups/blob/main/docker-compose.tailscale.yaml): the app runs behind the
    official Tailscale sidecar, and the UI is then reachable only from your tailnet.
 
-3. `docker compose up -d`. The first start writes a commented `config/config.yaml`. Add the
-   folders to back up and they are picked up before the next run, no restart needed:
+3. `docker compose up -d`. The first start writes a commented `config/config.yaml`. Put the
+   folders to back up in place of its line `folders: []`. They are picked up before the next
+   run, no restart needed:
 
    ```yaml
    folders:
@@ -359,8 +360,11 @@ Linux host.
   so an automatic updater should wait until `/api/status` says `idle` (the wiki's Operations
   page has the line). Moving from 2.x to 3.0 is not a plain update: settings moved between
   the compose file and `config.yaml`, and the container refuses to start until they are in
-  place. The [changelog](https://github.com/EduOnieva/remotebackups/blob/main/CHANGELOG.md)'s
-  3.0 section lists every one, and each refusal line names its fix. Image tags follow the
+  place; a few mistakes that 2.x let pass are refused as well, such as two folders with the
+  same destination. The [changelog](https://github.com/EduOnieva/remotebackups/blob/main/CHANGELOG.md)'s
+  3.0 section lists every one, and each refusal line names its fix. After a `pull`,
+  `docker compose run --rm --no-deps remotebackups check-config` asks the new image about
+  your files while the old container goes on working. Image tags follow the
   branches: `latest` is `main`, which moves at releases; `2.11` pins a release and `2` its
   newest; `develop` is the `develop` branch, where changes land first. On Docker Hub
   (`eduonieva/remotebackups`) and GHCR (`ghcr.io/eduonieva/remotebackups`), for amd64 and arm64.

@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -107,7 +108,8 @@ class SshSetup:
             # them, so every check and every run uses this private copy instead
             _replace_private(runtime_key, key.read_bytes())
             self.check_key(runtime_key)
-        self._paths.known_hosts.touch(mode=0o600, exist_ok=True)
+        if not self._paths.known_hosts.exists():
+            self._paths.known_hosts.touch(mode=0o600)
         if self._remote.host_key:
             self._pin_host_key(self._remote.host_key)
 
@@ -223,12 +225,18 @@ def _replace_private(path: Path, content: bytes) -> None:
     """Swap the file in atomically with mode 0600.
 
     The probe rewrites these files every few minutes while a run may be spawning an ssh per
-    folder; a truncate-then-write could hand that ssh a half-written key or config.
+    folder; a truncate-then-write could hand that ssh a half-written key or config. The
+    temporary name is a new one each time, since the probe and a run may meet right here.
     """
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_bytes(content)
-    tmp.chmod(0o600)
-    tmp.replace(path)
+    handle, name = tempfile.mkstemp(prefix=f"{path.name}.", dir=path.parent)  # created 0600
+    tmp = Path(name)
+    try:
+        with os.fdopen(handle, "wb") as file:
+            file.write(content)
+        tmp.replace(path)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 async def _kill(process: asyncio.subprocess.Process) -> None:

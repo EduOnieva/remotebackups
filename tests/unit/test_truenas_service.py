@@ -193,3 +193,14 @@ async def test_the_keys_user_reaches_the_client(
     ) as query:
         await service(config, clock).pool_status()
     assert query.call_args.args[0]._username == "backup"
+
+
+async def test_an_ipv6_destination_is_asked_by_its_address_in_brackets(
+    clock: FakeClock, make_config: Callable[..., Config]
+) -> None:
+    remote = {"host": "fd7a:115c:a1e0::1", "user": "backup"}
+    svc = service(make_config(remote=remote, truenas={"api_key": "1-abc"}), clock)
+    with patch("remotebackups.truenas.service.TrueNASClient") as client:
+        client.return_value.query.return_value = PoolStatus({"alerts": 0})
+        await svc.pool_status()
+    assert client.call_args.args[0] == "[fd7a:115c:a1e0::1]"

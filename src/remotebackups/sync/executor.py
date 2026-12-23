@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 # Long enough for rsync to flush the current block, short enough for the UI to feel responsive
 DEFAULT_GRACE_SECONDS = 10.0
-STREAM_LIMIT = 1024 * 1024
+READ_CHUNK = 64 * 1024
 
 
 class ProcessRunner:
@@ -30,26 +30,30 @@ class ProcessRunner:
         """Run to completion and return the exit code (negative when killed by a signal)."""
         # Only a stop that comes during this start counts; one from before it is over
         self._stop_asked = False
-        self._process = await asyncio.create_subprocess_exec(
+        process = self._process = await asyncio.create_subprocess_exec(
             *argv,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
             stdin=asyncio.subprocess.DEVNULL,
             env=env,
             start_new_session=True,
-            limit=STREAM_LIMIT,
         )
-        assert self._process.stdout is not None
+        assert process.stdout is not None
         try:
             if self._stop_asked:
-                await self._stop(self._process)
-            while True:
-                raw = await self._process.stdout.readline()
-                if not raw:
-                    break
-                self._on_line(raw.decode("utf-8", "replace").rstrip("\r\n"))
-            return await self._process.wait()
+                await self._stop(process)
+            rest = b""
+            while chunk := await process.stdout.read(READ_CHUNK):
+                lines, rest = split_lines(rest + chunk)
+                for line in lines:
+                    self._on_line(line)
+            if rest:
+                self._on_line(rest.decode("utf-8", "replace"))
+            return await process.wait()
         finally:
+            # Alive here only when reading it failed: nobody would read or stop it any more
+            if process.returncode is None:
+                await self._stop(process)
             self._process = None
 
     async def cancel(self) -> None:
@@ -77,3 +81,19 @@ class ProcessRunner:
         # start_new_session makes the pid the pgid; the group may already be gone
         with contextlib.suppress(ProcessLookupError):
             os.killpg(process.pid, sig)
+
+
+def split_lines(data: bytes) -> tuple[list[str], bytes]:
+    """The finished lines in `data`, and the start of one that is not finished yet.
+
+    A carriage return ends a line too: rsync puts one between the updates of a progress
+    option, and hours of those would otherwise be a single line.
+    """
+    *whole, rest = data.split(b"\n")
+    lines: list[bytes] = []
+    for line in whole:
+        # An update starts with its carriage return, so what stands before it may be empty
+        lines += [part for part in line.split(b"\r") if part] or [b""]
+    updates, _, rest = rest.rpartition(b"\r")
+    lines += [part for part in updates.split(b"\r") if part]
+    return [line.decode("utf-8", "replace") for line in lines], rest

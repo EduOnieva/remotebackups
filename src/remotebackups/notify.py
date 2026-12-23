@@ -122,7 +122,7 @@ class Notifier:
         try:
             await asyncio.to_thread(self._sender, config.notify.url.get_secret_value(), body)
         except Exception as exc:
-            raise NotifyError(f"the message was not delivered: {exc}") from exc
+            raise NotifyError(f"the message was not delivered: {_why(exc)}") from exc
 
     async def drain(self) -> None:
         """Wait for messages still on their way; used at shutdown."""
@@ -146,10 +146,15 @@ class Notifier:
         try:
             await asyncio.to_thread(self._sender, config.notify.url.get_secret_value(), body)
         except Exception as exc:
-            # Never the URL: it often carries the receiver's token
-            logger.warning("Notification not sent: event=%s error=%s", event, exc)
+            logger.warning("Notification not sent: event=%s error=%s", event, _why(exc))
         else:
             logger.info("Notification sent: event=%s", event)
+
+
+def _why(exc: Exception) -> str:
+    """Why a message did not go out, without the address, which often carries a token. The
+    network's own errors do not quote it; others, such as http.client's InvalidURL, do."""
+    return str(exc) if isinstance(exc, OSError) else type(exc).__name__
 
 
 def _body(

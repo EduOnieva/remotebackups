@@ -7,15 +7,18 @@ from remotebackups.sync.models import FolderStatus, RsyncStats, RunRecord
 
 # rsync localises nothing but does insert thousands separators ("1,234,567")
 _NUMBER = r"([\d,]+)"
+# With -h among the options a size is "5.00M", in steps of 1000; with -hh "4.77Mi", of 1024
+_SIZE = r"([\d.,]+(?:[KMGTPE]i?)?)"
+_UNITS = "KMGTPE"
 _PATTERNS: dict[str, re.Pattern[str]] = {
     "files_total": re.compile(rf"^Number of files: {_NUMBER}"),
     "files_created": re.compile(rf"^Number of created files: {_NUMBER}"),
     "files_deleted": re.compile(rf"^Number of deleted files: {_NUMBER}"),
     # 3.1+ says "regular files transferred", older versions "files transferred"
     "files_transferred": re.compile(rf"^Number of (?:regular )?files transferred: {_NUMBER}"),
-    "total_size": re.compile(rf"^Total file size: {_NUMBER} bytes"),
-    "bytes_sent": re.compile(rf"^Total bytes sent: {_NUMBER}"),
-    "bytes_received": re.compile(rf"^Total bytes received: {_NUMBER}"),
+    "total_size": re.compile(rf"^Total file size: {_SIZE} bytes"),
+    "bytes_sent": re.compile(rf"^Total bytes sent: {_SIZE}"),
+    "bytes_received": re.compile(rf"^Total bytes received: {_SIZE}"),
 }
 _SPEEDUP = re.compile(r"speedup is ([\d.,]+)")
 
@@ -29,7 +32,7 @@ def parse_stats(lines: Iterable[str]) -> RsyncStats | None:
         for field, pattern in _PATTERNS.items():
             match = pattern.match(line)
             if match:
-                values[field] = int(match.group(1).replace(",", ""))
+                values[field] = _whole(match.group(1))
                 break
         else:
             match = _SPEEDUP.search(line)
@@ -38,6 +41,16 @@ def parse_stats(lines: Iterable[str]) -> RsyncStats | None:
     if not values:
         return None
     return RsyncStats(**values, speedup=speedup)
+
+
+def _whole(number: str) -> int:
+    """`1,234,567`, `5.00M` or `4.77Mi` as a whole number."""
+    digits = number.rstrip("KMGTPEi")
+    unit = number[len(digits) :]
+    if not unit:
+        return int(digits.replace(",", ""))
+    step = 1024.0 if unit.endswith("i") else 1000.0
+    return round(float(digits) * step ** (_UNITS.index(unit[0]) + 1))
 
 
 def dry_run_counts(record: RunRecord) -> list[str]:

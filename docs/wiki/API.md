@@ -123,6 +123,7 @@ Timestamps are UTC, except `next_run_at`, which is in `TZ`.
 meaning. `warning` is a folder whose files vanished while they were copied, also in a second
 try; a summary counts it in `folders_warned`, not in `folders_ok` or `folders_failed`. `stats` is
 null when rsync printed no `--stats` block (it did not start, or was stopped early).
+`log_lines_dropped` is how many lines the log misses, past its cap or on a full disk.
 
 ## The log
 
@@ -181,7 +182,10 @@ and the lists are empty; without TrueNAS the answer is `{"enabled": false, ...}`
 {"sync_errors": 0, "alerts": 1, "disk-0": "6.08 TB", "disk-1": "3.21 TB"}
 ```
 
-`sync_errors` is the number of folders that failed in the last finished run. `alerts` and
+`sync_errors` is the number of folders that the last run should have copied and did not. A
+run that failed before its first folder, as without the SSH key, or that was cut short by a
+crash, counts every folder it had not copied. A run that somebody stopped counts only the folders that failed, and
+a dry run changes nothing here. `alerts` and
 one key per pool come from TrueNAS. A pool's value is the space left to write, its root
 dataset's `available` in decimal TB (`zpool list` shows `FREE` in TiB, before ZFS's slop
 space), or `"unknown"` when the root dataset is missing; the pool keys follow

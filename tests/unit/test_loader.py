@@ -344,3 +344,97 @@ def test_under_the_lock_a_mirror_folder_is_refused_and_allow_delete_is_only_over
         "config: folder 'docs' has mirror: true, but this instance never deletes "
         "(ALLOW_DELETE=false)"
     ]
+
+
+def test_a_heading_left_without_a_key_is_as_if_it_was_not_there(paths: ConfigPaths) -> None:
+    """What stays when the only key of a section moved to the environment, as 3.0 asks."""
+    paths.config_file.write_text("notify:\ntruenas:\nschedule:\n  # cron: '0 3 * * *'\n")
+    config = load_config(paths, EnvSettings())
+    assert config.notify.name == "remotebackups" and config.truenas.pool_aliases == {}
+    assert config.schedule.cron == "30 2 * * 1"
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        # Every folder commented out may be an accident, so this one is still a mistake
+        ("folders:\n", "folders: Input should be a valid list"),
+        ("notifiy:\n", "notifiy: unknown key"),
+    ],
+)
+def test_a_bare_folders_and_an_unknown_heading_are_still_mistakes(
+    paths: ConfigPaths, text: str, problem: str
+) -> None:
+    paths.config_file.write_text(text)
+    with pytest.raises(ConfigError) as exc:
+        load_config(paths, EnvSettings())
+    assert exc.value.problems == [problem]
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("ui: {clock: 12h}\nui:\n", "'ui' is written twice, in line 1 and in line 2"),
+        (
+            "schedule:\n  cron:\n  cron: 30 2 * * *\n",
+            "'cron' is written twice, in line 2 and in line 3",
+        ),
+        (
+            "folders:\n  - {source: /data/a, destination: /b/a}\nui: {clock: 24h}\nfolders: []\n",
+            "'folders' is written twice, in line 1 and in line 4, and only the second would count",
+        ),
+        (
+            "folders:\n  - source: /data/a\n    destination: /b/a\n    destination: /b/c\n",
+            "'destination' is written twice, in line 3 and in line 4",
+        ),
+    ],
+)
+def test_a_key_written_twice_is_refused_and_not_halved(
+    paths: ConfigPaths, text: str, said: str
+) -> None:
+    paths.config_file.write_text(text)
+    with pytest.raises(ConfigError) as exc:
+        load_config(paths, EnvSettings())
+    assert exc.value.problems[0].startswith(f"{paths.config_file}: invalid YAML: {said}")
+
+
+@pytest.mark.usefixtures("destination")
+def test_folders_can_be_added_below_the_file_of_the_first_start(paths: ConfigPaths) -> None:
+    """The quick start says to add them, and that file holds `folders: []`: nothing is lost."""
+    ensure_config_files(paths)
+    with paths.config_file.open("a") as file:
+        file.write("folders:\n  - {source: /data/a, destination: /b/a}\nschedule:\n  cron: null\n")
+    with pytest.raises(ConfigError, match="'schedule' is written twice"):
+        load_config(paths, EnvSettings())
+
+    text = paths.config_file.read_text().replace("schedule:\n  cron: null\n", "")
+    paths.config_file.write_text(text)
+    assert [f.name for f in load_config(paths, EnvSettings()).folders] == ["a"]
+
+
+@pytest.mark.usefixtures("destination")
+def test_the_same_key_in_two_folders_and_a_merged_one_are_no_repetition(
+    paths: ConfigPaths,
+) -> None:
+    paths.config_file.write_text(
+        "folders:\n"
+        "  - &first {source: /data/a, destination: /b/a, mirror: true}\n"
+        "  - &second {source: /data/b, destination: /b/b, enabled: false}\n"
+        "  - {<<: *first, <<: *second, source: /data/c, destination: /b/c}\n"
+    )
+    third = load_config(paths, EnvSettings()).folders[2]
+    assert (third.name, third.mirror, third.enabled) == ("c", True, False)
+
+
+def test_a_file_that_cannot_be_read_and_an_impossible_date_are_problems_not_crashes(
+    paths: ConfigPaths,
+) -> None:
+    """Both once ended the scheduler, which only expects a problem of the configuration."""
+    paths.config_file.write_text("notify: {name: 2026-02-30}\n")
+    with pytest.raises(ConfigError, match="invalid YAML: day is out of range for month"):
+        load_config(paths, EnvSettings())
+
+    paths.config_file.unlink()
+    paths.config_file.mkdir()  # as Docker leaves it when a file that is not there is mounted
+    with pytest.raises(ConfigError, match=r"config\.yaml: cannot be read \(Is a directory\)"):
+        load_config(paths, EnvSettings())

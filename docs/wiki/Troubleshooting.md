@@ -35,7 +35,7 @@ webhook's address live in the environment only. `config.yaml` still holds a key 
 each such key gets its own line with its variable. Set the variable in the compose file, a
 secret as `FILE__<VAR>`, and delete the key from the file; for `remote.port: 22` and
 `remote.host_key_policy: tofu`, which are the defaults, deleting the line is all. A bare
-`remote:` with nothing under it must go too. `truenas.enabled` and
+`remote:` with nothing under it must go too; a bare `truenas:` or `notify:` may stay. `truenas.enabled` and
 `rsync.preserve_ownership` are gone altogether, and their lines say what to do instead.
 
 **`environment: CRON_SCHEDULE is no longer read: set schedule.cron in config.yaml; take the variable out`**
@@ -45,7 +45,8 @@ only. A variable of 2.x that is still in the compose file is refused rather than
 because ignoring it would quietly change what the container does: without `CRON_SCHEDULE`
 the schedule would fall back to the weekly default. Write the value into `config.yaml`
 under the key the line names, and take the variable out of the compose file. An empty
-`CRON_SCHEDULE=` meant "no scheduled runs": that is `schedule: {cron: ""}` in the file.
+`CRON_SCHEDULE=` meant "no scheduled runs": that is `cron: ""` under the `schedule:` of the
+file.
 `TRUENAS_ENABLED` stops the start the same way, though it has no key to move to: the card
 is on when `TRUENAS_API_KEY` is set, so only take the variable out.
 
@@ -55,6 +56,32 @@ Two folders would share a place at the destination, or one would lie inside the 
 the inner backup away. Give one of them another `destination`. To keep what is there from
 being copied again, move it on the destination first, then change the file. A disabled
 folder counts too; take its entry out if its backup is no longer wanted.
+
+**`schedule.cron: names a date that never comes`** or **`must have five fields: minute, hour, day, month and weekday`**
+`0 0 30 2 *` waits for 30 February. An expression with seconds in front, as some other
+programs write them, has six fields: leave the first one out.
+
+**`config.yaml: invalid YAML: 'folders' is written twice, in line 3 and in line 21, and only the second would count`**
+The same key stands twice in one place, so everything under the first one would be ignored.
+Put the two together, or take away the one that is not meant.
+
+**`/config/config.yaml: cannot be read (Is a directory)`**
+A mount names a `config.yaml` that did not exist on the host, so Docker made a folder with
+that name. Remove the empty folder and mount the config folder instead of the file. Another
+reason in the brackets, such as `Input/output error`, is the system's own word.
+
+**`environment: oidc_group: is empty: give it a value, or take the variable out`**
+A variable that locks something is there without a value, often because the compose file
+passes on one that is not set. Ignored, it would leave the lock open. [[Configuration]] says
+which empty variables simply count as not set.
+
+**`environment: FILE__NOTIFY_URL points to an empty file: ...`**
+The file of a secret is there and holds nothing. Write the secret into it, or take the
+variable out.
+
+**`environment: notify_url: must not have a space in it; write %20 instead`**
+A web address cannot hold a space. In a template such as `{{ .title }}`, write
+`{{.title}}`.
 
 **`rsync.options: '--delete' is decided per run and cannot be set here`**
 `--delete`, `--dry-run` and `--timeout` (and any flag starting with them) are chosen per run,
@@ -109,7 +136,8 @@ volume and this warning could not appear; `docker cp remotebackups:/config ./con
 old container copies that configuration out.
 
 **`No config.yaml found; wrote a commented example`**
-Normal on the first start. Add `folders:` to the file; no restart needed.
+Normal on the first start. Put your folders in place of the file's line `folders: []`; no
+restart needed.
 
 ## The Remote card says no
 
@@ -179,6 +207,13 @@ The destination went to sleep mid-run or the link dropped. The next run resumes.
 **`rsync exit 12: error in rsync protocol data stream`**
 Often the destination ran out of space, or the remote rsync died. The lines above say which.
 
+**`internal error: ...`** as a folder's note or a run's reason
+Something the tool did not expect. In one folder it fails that folder, and the others are
+still copied. With an `[Errno ...]` in it, the system refused something, such as reading a
+source on a network mount that is gone: look at that mount first. Otherwise it is a bug. The
+container's log has the whole error, from a line that starts with `Run ... crashed`: that is
+what a report needs.
+
 **`source directory not found inside the container`**
 The folder's `source:` does not exist in the container: the bind mount is missing or its
 host path is wrong. The Folders card shows a *source missing* chip for it.
@@ -209,9 +244,25 @@ names the problem, as in `Configuration problems:` above; fix the file and the l
 `Scheduler can read the configuration again`. A manual run meanwhile answers 400 with
 `configuration is invalid: ...`.
 
-**`Scheduled run skipped: the schedule is paused from the UI`**
-Expected while the schedule is paused. **Resume schedule**, or restart the container, which
-forgets every pause.
+**`Scheduled run skipped: the schedule is paused from the UI`** or **`every folder is paused from the UI`**
+Expected while the pause lasts. Resume the schedule or the folders, or restart the
+container, which forgets every pause. If it goes on past the next runs, the container turns
+unhealthy.
+
+**`Scheduled run skipped: no folder is enabled in config.yaml`**
+There is a schedule and nothing to copy. Normal on a new container; on one that has copied
+before, look at `config.yaml`: its folders are gone or all have `enabled: false`.
+
+**`The scheduler hit an unexpected error; trying every minute`**
+A bug, or something in the system that failed; the lines under it say what. The schedule
+goes on, and a run that was due is tried again every minute.
+
+**`The run goes on, but its log cannot be written: ...`** and **`The run history cannot be written and is kept in memory: ...`**
+The disk under `/config` is full or read-only. The copies go on; the log misses lines, and
+the run's record waits in memory. Make room, or lower `history.keep_days`, then start a run,
+a dry run will do: it writes the waiting records too (`The run history can be written
+again`). A restart before that loses them. `Old runs cannot be deleted: ...` and `The log of
+run ... cannot be closed: ...` have the same cause.
 
 **`unknown or disabled folder(s)`** (400)
 A `folders` name in `POST /api/runs` or `run-once --folder` does not match an enabled,
@@ -221,7 +272,8 @@ unpaused folder. Names are the `name:` in `config.yaml`, which defaults to the l
 **The run says *aborted*, `Run aborted: the application stopped while this run was in progress`**
 The container was killed without the chance to cancel the run (SIGKILL, a host crash). The
 record is closed at the next start. `--partial` kept what was transferred; the next run
-resumes.
+resumes. After a night with a full disk it can also be a run that ended well and whose record
+could not be written before the restart.
 
 **`Log cap reached; further rsync output is counted but not stored`**
 A single run produced more than `history.max_log_bytes` of rsync output, typically `-v`
@@ -246,7 +298,7 @@ a provider without the *Authorization Code* grant type, as one created through i
 with a slash. `ConnectError` or `HTTPStatusError` in the log line instead means the
 container cannot reach that address: it must resolve and answer from inside the container.
 
-**`reason=the provider signs ID tokens with the client secret (HS256)`**
+**`reason=the provider signs ID tokens with the client secret (HS256)`** or **`reason=invalid_key_type: Algorithm 'HS256' requires 'oct' key`**
 The provider has no signing key. In Authentik, select a certificate as the provider's
 *Signing Key*, then restart this container.
 
@@ -283,6 +335,9 @@ variables of the sign-in, or take `WEB_EDIT_CONFIG` out.
 The file the save would write is one the start would refuse. Each line names its key, as at
 start; `config.yaml` is as it was. Correct the field and save again.
 
+**`schedule.unhealthy_after_hours: is not a number`**
+A number field holds something else, such as `2-6`. Nothing was sent; correct the field.
+
 **`config.yaml changed since this was loaded, so nothing was saved`** (409)
 Somebody changed the file while the form was open, by hand or from another browser. The page
 has read the file again: the fields you had changed are kept as you typed them, and all the
@@ -307,14 +362,15 @@ comments. Copy it somewhere if you want to keep it: the next save replaces it.
 
 **The container is unhealthy; `/healthz` says `the copies have stopped: the last good run ended ...`**
 A scheduled run did not end well in time: it failed, it ended with errors, or it never
-started. The Runs card says which; the rest of the reason names a paused schedule or an
-invalid `config.yaml`. The container is healthy again after the next good run, one started
+started. The Runs card says which; the rest of the reason names what keeps runs from
+starting: a paused schedule, every folder paused, no enabled folder, or an invalid
+`config.yaml`. The container is healthy again after the next good run, one started
 by hand included. `schedule.unhealthy_after_hours` sets the time, and `0` switches the
 check off; [[Operations]] has the rule.
 
 **`no good run since ...`**
 The same, when the history holds no good run at all: the time then counts from the start of
-the container.
+the container, or from the last change of `schedule.cron`.
 
 ## The UI
 

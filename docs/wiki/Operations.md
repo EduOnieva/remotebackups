@@ -25,7 +25,8 @@ another run active is skipped with a warning, never queued.
 Outcomes: **completed**, **completed with errors** (some folders failed, the rest ran),
 **failed** (every folder failed, or the run could not start: no key, lock held),
 **cancelled** (Stop, or the container was stopped) and **aborted** (the application was
-killed mid-run; marked at the next start).
+killed mid-run; marked at the next start). An error in one folder, one the tool did not
+expect included, fails that folder alone: the ones after it are still copied.
 
 A folder can also end as a **warning**. That is rsync's exit 24: files that were listed and
 gone when rsync came to read them, which is what a folder in use looks like. Such a folder is
@@ -147,7 +148,8 @@ public service.
 The URL for common receivers:
 
 - **ntfy:** the topic URL with a template that takes the title and message from the JSON:
-  `https://ntfy.sh/<topic>?tpl=yes&t={{.title}}&m={{.message}}`.
+  `https://ntfy.sh/<topic>?tpl=yes&t={{.title}}&m={{.message}}`. Without spaces: an address
+  with one in it is refused at start.
 - **Gotify:** `https://<gotify>/message?token=<application token>`; it reads `title` and
   `message`.
 - **Apprise API:** `http://<apprise>:8000/notify/<key>`; it reads `title` and `body`, and
@@ -180,6 +182,15 @@ documents | 2026-12-23 02:30:04 [INFO] Folder documents: done
 The UI loads the last 256 KiB of a big log and keeps 2,000
 lines on screen; the file name in the log title downloads the whole file. A single log is
 capped at `history.max_log_bytes` (50 MiB); past it rsync lines are counted, not stored.
+With `--info=progress2` or `--progress` among the rsync options, every update of the
+progress is a line of its own.
+
+When the disk under `/config` is full, or has become read-only, the copies go on. The run's
+log misses the lines that the disk did not take, and its record is kept in memory, where the
+page reads it as ever. The container's own log says so, as an error. Once the disk takes
+writes again, the next run writes the waiting records too, a dry run will do. A restart
+before that loses them: such a run is then missing, or marked *aborted* although it may have
+ended well.
 
 Records older than `history.keep_days` (40) are deleted at startup and after every run.
 **Clear history** deletes everything at once, when no run is active. There is no limit by
@@ -286,15 +297,16 @@ since the last good run ended, and `0` switches the check off. The time counts f
 of a run, so a first copy that takes days and ends well is a good copy on the day it ends.
 
 - **A good run** is a real run, not a dry run, that completed with no failed folder.
-  Warnings do not count against it. A stopped or an aborted run is not a good one. A run
-  started by hand counts like a scheduled one.
-- **Not judged:** an instance without a schedule; a container that has not reached its
-  first scheduled run since it started; and one that is copying right now, however long the
-  run takes.
-- **A paused schedule counts as stopped copies.** A pause that is forgotten is exactly a
-  silent stop, and the reason then says that the schedule is paused. The same holds for a
-  `config.yaml` that was edited into an invalid state: no scheduled run starts, and the
-  reason says so.
+  Warnings do not count against it. A stopped or an aborted run is not a good one, and
+  neither is one without any folder. A run started by hand counts like a scheduled one.
+- **Not judged:** an instance without a schedule; one that has no folder to copy and never
+  copied one; a container that has not reached its first scheduled run, counted from its start
+  or from the last change of `schedule.cron`; and one that is copying right now, however
+  long the run takes.
+- **A pause counts as stopped copies,** of the schedule or of every folder. A pause that is
+  forgotten is exactly a silent stop, and the reason then names it. The same holds for a
+  `config.yaml` that was edited into an invalid state, or that has lost its folders: no
+  scheduled run starts, and the reason says so.
 - **The reason is in the answer:** `{"status": "degraded", "reasons": ["the copies have
   stopped: the last good run ended 2026-12-20 02:31"], ...}`. `/healthz` stays open
   whatever login is set.

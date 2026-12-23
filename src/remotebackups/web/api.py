@@ -362,17 +362,28 @@ async def truenas_details(request: Request) -> TrueNASDetails:
 async def pool_status(request: Request) -> dict[str, int | str]:
     """Kept shape-compatible with v1: dashboards read `sync_errors`, `alerts` and pool keys."""
     svc = services(request)
-    last = _last_finished(svc)
-    result: dict[str, int | str] = {"sync_errors": last.folders_failed if last else 0}
+    result: dict[str, int | str] = {"sync_errors": _not_copied(svc)}
     result.update(await svc.truenas.pool_status())
     return result
 
 
 def _last_finished(svc: Services) -> RunSummary | None:
-    for record in svc.history.list_runs(limit=5):
-        if record.outcome is not RunOutcome.RUNNING:
-            return RunSummary.from_record(record)
-    return None
+    record = svc.history.newest(lambda run: run.outcome is not RunOutcome.RUNNING)
+    return RunSummary.from_record(record) if record is not None else None
+
+
+def _not_copied(svc: Services) -> int:
+    """How many folders the last real run should have copied and did not.
+
+    A run that failed before its first folder, or was cut short, leaves its folders skipped
+    and not failed; for a dashboard they are missing all the same.
+    """
+    last = svc.history.newest(lambda run: run.outcome is not RunOutcome.RUNNING and not run.dry_run)
+    if last is None:
+        return 0
+    if last.outcome in (RunOutcome.FAILED, RunOutcome.ABORTED):
+        return max(1, len(last.folders) - last.folders_ok - last.folders_warned)
+    return last.folders_failed
 
 
 def _exists(path: str) -> bool:

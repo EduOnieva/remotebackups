@@ -29,6 +29,7 @@ rsync:
 # One entry per folder to back up. `source` is the path inside the container, which is the
 # read-only bind mount from your compose file. `destination` is the path on the remote host,
 # a place of its own for each folder: not another folder's, and not inside it.
+# Take the [] away when you uncomment the first entry.
 folders: []
 #  - source: /data/documents
 #    destination: /mnt/backup/documents

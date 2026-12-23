@@ -1,4 +1,9 @@
+import logging
+from io import FileIO
 from pathlib import Path
+from typing import Any
+
+import pytest
 
 from remotebackups.sync.log import CAP_MESSAGE, RunLog
 from tests.fakes.clock import FakeClock
@@ -69,4 +74,55 @@ def test_cap_counts_bytes_not_characters(tmp_path: Path, clock: FakeClock) -> No
     log.close()
 
     assert (tmp_path / "run.log").read_text().count("é") == 5
+    assert log.lines_dropped == 1
+
+
+def test_a_full_disk_costs_the_lines_and_is_said_once(
+    clock: FakeClock, caplog: pytest.LogCaptureFixture
+) -> None:
+    log = RunLog(Path("/dev/full"), max_bytes=10_000, now=clock.now)
+    with caplog.at_level(logging.ERROR, logger="remotebackups.sync.log"):
+        log.event("INFO", "started")
+        log.output("file.bin")
+        log.close()
+
+    assert log.lines_dropped == 2
+    assert [entry.getMessage() for entry in caplog.records] == [
+        "The run goes on, but its log cannot be written: [Errno 28] No space left on device"
+    ]
+
+
+class AlmostFull(FileIO):
+    """Takes the first five bytes of a line, as a disk does with the last of its room."""
+
+    def write(self, data: Any) -> int:
+        return super().write(bytes(data)[:5])
+
+
+def test_a_line_the_disk_took_in_part_is_taken_back(tmp_path: Path, clock: FakeClock) -> None:
+    path = tmp_path / "run.log"
+    log = RunLog(path, max_bytes=10_000, now=clock.now)
+    log.output("whole")
+    with AlmostFull(path, "ab") as tight:
+        log._file, roomy = tight, log._file
+        log.output("only a part of this fits")
+    log._file = roomy
+    log.output("whole again")
+    log.close()
+
+    assert path.read_text() == "whole\nwhole again\n"
+    assert log.lines_dropped == 1
+
+
+def test_a_log_that_could_not_be_opened_begins_once_it_can(
+    tmp_path: Path, clock: FakeClock
+) -> None:
+    path = tmp_path / "runs" / "run.log"
+    log = RunLog(path, max_bytes=10_000, now=clock.now)
+    log.output("lost")
+    path.parent.mkdir()
+    log.output("kept")
+    log.close()
+
+    assert path.read_text() == "kept\n"
     assert log.lines_dropped == 1

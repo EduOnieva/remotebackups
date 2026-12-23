@@ -77,7 +77,7 @@ class TrueNASService:
             ):
                 return self._cached
             client = TrueNASClient(
-                truenas.host or config.remote.host or "",
+                truenas.host or config.remote.url_host,
                 truenas.api_key.get_secret_value(),
                 verify_tls=truenas.verify_tls,
                 pool_aliases=truenas.pool_aliases,

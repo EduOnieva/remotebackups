@@ -158,6 +158,9 @@ async function saveGeneral(event) {
   const list = $("settings-problems");
   const form = $("settings-form");
   showProblems(list, []);
+  // For text that is no number a number field hands over "", which would read as "left empty"
+  const unread = [...form.querySelectorAll("input")].filter((field) => field.validity.badInput);
+  if (unread.length) { showProblems(list, unread.map((field) => `${field.dataset.key}: is not a number`)); return; }
   const values = withEdits(form, structuredClone(settings.values));
   // Greyed until the answer is in, and the file read again after a refusal: a second click
   // in between would be a save from a form that is behind the file, and what was typed in

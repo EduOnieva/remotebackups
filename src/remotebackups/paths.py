@@ -1,5 +1,6 @@
 """Where remotebackups keeps its files inside the container."""
 
+import errno
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,7 +49,13 @@ class ConfigPaths:
         self.runs_dir.mkdir(exist_ok=True)
         for private in (self.ssh_dir, self.runtime_ssh_dir):
             private.mkdir(parents=True, exist_ok=True)
-            private.chmod(0o700)
+            try:
+                private.chmod(0o700)
+            except OSError as exc:
+                # On a read-only disk it stays as an earlier start left it, and the copies go
+                # on. Anything else, such as a folder that is not root's, stops the start
+                if exc.errno != errno.EROFS:
+                    raise
 
     def config_dir_is_mounted(self) -> bool:
         """False means state lives in the container layer and dies with it."""

@@ -1,6 +1,7 @@
 """The run lifecycle: one run at a time, folder by folder, stoppable at any point."""
 
 import asyncio
+import errno
 import fcntl
 import logging
 from collections.abc import Callable
@@ -112,9 +113,10 @@ class SyncEngine:
                 for f in folders
             ],
         )
+        self._history.save(record)
+        # Busy only from here: a failure above must leave the engine free
         self._current = record
         self._cancel_reason = None
-        self._history.save(record)
         self._active = asyncio.create_task(self._run(record, config, folders, options))
         return record
 
@@ -170,11 +172,19 @@ class SyncEngine:
                     result.status = FolderStatus.SKIPPED
                     result.message = f"run cancelled ({self._cancel_reason})"
                     continue
-                command = builder.build(folder, options)
                 log.folder = folder.name
                 try:
+                    command = builder.build(folder, options)
                     guarded = deletes(folder, options, config.allow_delete) and not options.dry_run
                     await self._sync_folder(folder, result, command, guarded, log, record)
+                except Exception as exc:
+                    # A bug, or a source that cannot be read: it ends this folder and not the
+                    # run, so the folders after it are still copied
+                    logger.exception("Run %s crashed: folder_name=%s", record.id, folder.name)
+                    result.status = FolderStatus.FAILED
+                    result.message = f"internal error: {exc}"
+                    result.finished_at = self._clock.now()
+                    log.event("ERROR", f"Folder {folder.name}: {result.message}")
                 finally:
                     log.folder = None
                 self._history.save(record)
@@ -184,30 +194,27 @@ class SyncEngine:
                     log.event("INFO", line)
             record.outcome = self._outcome(record)
         except SshSetupError as exc:
-            record.outcome = RunOutcome.FAILED
-            record.reason = str(exc)
-            log.event("ERROR", str(exc))
-            for result in record.folders:
-                if result.status is FolderStatus.PENDING:
-                    result.status = FolderStatus.SKIPPED
-                    result.message = "run failed before this folder started"
+            _give_up(record, str(exc), log)
         except Exception as exc:  # a bug; keep the record coherent and let the log explain
             logger.exception("Run %s crashed", record.id)
-            record.outcome = RunOutcome.FAILED
-            record.reason = f"internal error: {exc}"
-            log.event("ERROR", record.reason)
+            _give_up(record, f"internal error: {exc}", log)
         finally:
-            record.finished_at = self._clock.now()
-            record.log_lines_dropped = log.lines_dropped
-            log.event(
-                "INFO" if record.outcome is RunOutcome.COMPLETED else "WARN",
-                f"Run {record.id} finished: outcome={record.outcome.value} "
-                f"ok={record.folders_ok} failed={record.folders_failed}"
-                + (f" warned={record.folders_warned}" if record.folders_warned else ""),
-            )
+            try:
+                record.finished_at = self._clock.now()
+                # Before the rest: old runs may hold the room that the end of this one needs
+                self._history.prune(config.history.keep_days)
+                log.event(
+                    "INFO" if record.outcome is RunOutcome.COMPLETED else "WARN",
+                    f"Run {record.id} finished: outcome={record.outcome.value} "
+                    f"ok={record.folders_ok} failed={record.folders_failed}"
+                    + (f" warned={record.folders_warned}" if record.folders_warned else ""),
+                )
+                record.log_lines_dropped = log.lines_dropped
+                self._history.save(record)
+            except Exception:
+                # Whatever went wrong here, the engine must be free again for the next run
+                logger.exception("Run %s: its end could not be written", record.id)
             log.close()
-            self._history.save(record)
-            self._history.prune(config.history.keep_days)
             if lock is not None:
                 lock.close()
             self._last = record
@@ -321,8 +328,10 @@ class SyncEngine:
 
         self._runner = ProcessRunner(on_line, self._grace)
         env = {**minimal_env(), **command.env}
-        exit_code = await self._runner.run(command.argv, env)
-        self._runner = None
+        try:
+            exit_code = await self._runner.run(command.argv, env)
+        finally:
+            self._runner = None
         return exit_code, parse_stats(tail)
 
     def _outcome(self, record: RunRecord) -> RunOutcome:
@@ -353,13 +362,32 @@ def try_run_lock(runs_dir: Path) -> IO[str] | None:
     Closing the returned file releases it. Records still marked running may only be closed as
     aborted while holding it: without it they can belong to a run that is alive elsewhere.
     """
-    handle = (runs_dir / RUN_LOCK_NAME).open("a")
+    path = runs_dir / RUN_LOCK_NAME
+    try:
+        handle = path.open("a")
+    except OSError as exc:
+        if exc.errno != errno.EROFS:
+            raise
+        # The disk became read-only, which is when a backup is wanted most: holding the lock
+        # needs no writing
+        handle = path.open()
     try:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         handle.close()
         return None
     return handle
+
+
+def _give_up(record: RunRecord, reason: str, log: RunLog) -> None:
+    """End the run as failed; the folders it did not reach are skipped, not left waiting."""
+    record.outcome = RunOutcome.FAILED
+    record.reason = reason
+    log.event("ERROR", reason)
+    for result in record.folders:
+        if result.status is FolderStatus.PENDING:
+            result.status = FolderStatus.SKIPPED
+            result.message = "run failed before this folder started"
 
 
 def _unfit(folder: FolderConfig, deleting: bool) -> str | None:

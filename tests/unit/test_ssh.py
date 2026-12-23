@@ -1,6 +1,7 @@
 import json
 import stat
 from pathlib import Path
+from threading import Thread
 
 import pytest
 
@@ -10,6 +11,7 @@ from remotebackups.sync.ssh import (
     ProbeResult,
     SshSetup,
     SshSetupError,
+    _replace_private,
     explain_ssh_failure,
     minimal_env,
 )
@@ -248,3 +250,28 @@ def test_minimal_env_passes_only_what_ssh_needs(monkeypatch: pytest.MonkeyPatch)
     assert "TRUENAS_API_KEY" not in env
     assert env["TZ"] == "Europe/Madrid"
     assert "PATH" in env
+
+
+def test_two_that_write_the_same_file_at_once_do_not_trip_over_each_other(tmp_path: Path) -> None:
+    """The reach check and a run write the key and the configuration, and may do so at the
+    same moment; with one temporary name for both, the run then failed."""
+    target = tmp_path / "config"
+    failures: list[OSError] = []
+
+    def write_often(content: bytes) -> None:
+        try:
+            for _ in range(300):
+                _replace_private(target, content)
+        except OSError as exc:
+            failures.append(exc)
+
+    threads = [Thread(target=write_often, args=(content,)) for content in (b"one", b"two")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert failures == []
+    assert target.read_bytes() in (b"one", b"two")
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+    assert list(tmp_path.iterdir()) == [target], "no temporary file is left"

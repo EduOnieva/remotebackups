@@ -1,9 +1,11 @@
 import asyncio
+import errno
 import fcntl
 import json
 from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -23,7 +25,12 @@ from remotebackups.sync import (
     RunTrigger,
     SyncEngine,
     UnknownFolderError,
+    try_run_lock,
 )
+from remotebackups.sync.command import RsyncCommand
+from remotebackups.sync.log import RunLog
+from remotebackups.sync.models import RsyncStats
+from remotebackups.sync.ssh import SshRuntime, SshSetup
 from tests.fakes.clock import FakeClock
 from tests.fakes.control import FakeBinaries
 
@@ -715,3 +722,149 @@ async def test_a_dry_run_that_is_tried_twice_counts_its_files_once(
     stats = record.folders[0].stats
     # Both tries list the same files, since a dry run moves none: half of what a real run adds up
     assert stats is not None and (stats.files_transferred, stats.bytes_sent) == (3, 12_500)
+
+
+async def test_a_full_disk_costs_the_log_and_never_the_copy(
+    engine: SyncEngine,
+    history: RunHistory,
+    paths: ConfigPaths,
+    clock: FakeClock,
+    fake_bin: FakeBinaries,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The engine once stayed "running" for good and refused every later run, and the health
+    check took that for a copy in progress."""
+    args_file = tmp_path / "rsync-args"
+    fake_bin.configure(rsync_args_file=str(args_file))
+    writing, log_path = history._write, history.log_path
+
+    def no_room(record: RunRecord) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(history, "_write", no_room)
+    monkeypatch.setattr(history, "log_path", lambda run_id: Path("/dev/full"))
+    await engine.start(RunTrigger.SCHEDULED, RunOptions())
+    first = await engine.wait()
+
+    assert first is not None and first.outcome is RunOutcome.COMPLETED
+    assert len(args_file.read_text().splitlines()) == 2, "both folders were copied"
+    assert first.log_lines_dropped > 0
+    assert engine.state is RunState.IDLE
+    assert history.last_good() is first, "the page and the health check know of it"
+
+    # Room again: the next run starts as ever, and both records reach the disk
+    monkeypatch.setattr(history, "_write", writing)
+    monkeypatch.setattr(history, "log_path", log_path)
+    clock.advance(60)
+    await engine.start(RunTrigger.SCHEDULED, RunOptions())
+    second = await engine.wait()
+    assert second is not None and second.outcome is RunOutcome.COMPLETED
+    assert sorted(p.stem for p in paths.runs_dir.glob("*.json")) == [first.id, second.id]
+
+
+async def test_an_unexpected_error_in_one_folder_leaves_the_others_their_copy(
+    engine: SyncEngine, history: RunHistory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    attempt = engine._attempt
+
+    async def fails_on_docs(command: RsyncCommand, log: RunLog) -> tuple[int, RsyncStats | None]:
+        if log.folder == "docs":
+            raise RuntimeError("a bug")
+        return await attempt(command, log)
+
+    monkeypatch.setattr(engine, "_attempt", fails_on_docs)
+    await engine.start(RunTrigger.SCHEDULED, RunOptions())
+    record = await engine.wait()
+
+    assert record is not None and record.outcome is RunOutcome.COMPLETED_WITH_ERRORS
+    docs, photos = record.folders
+    assert (docs.status, docs.message) == (FolderStatus.FAILED, "internal error: a bug")
+    assert docs.finished_at is not None
+    assert photos.status is FolderStatus.OK
+    assert "[ERROR] Folder docs: internal error: a bug" in history.log_path(record.id).read_text()
+
+
+async def test_an_unexpected_error_before_the_folders_leaves_none_of_them_waiting(
+    engine: SyncEngine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fails(self: SshSetup) -> SshRuntime:
+        raise RuntimeError("a bug")
+
+    monkeypatch.setattr(SshSetup, "prepare", fails)
+    await engine.start(RunTrigger.MANUAL, RunOptions())
+    record = await engine.wait()
+
+    assert record is not None and record.outcome is RunOutcome.FAILED
+    assert record.reason == "internal error: a bug"
+    assert [f.status for f in record.folders] == [FolderStatus.SKIPPED, FolderStatus.SKIPPED]
+    assert engine.state is RunState.IDLE
+
+
+async def test_the_engine_is_free_again_whatever_goes_wrong_around_a_run(
+    engine: SyncEngine, history: RunHistory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fails(*args: object) -> None:
+        raise RuntimeError("a bug")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(history, "save", fails)
+        with pytest.raises(RuntimeError, match="a bug"):
+            await engine.start(RunTrigger.MANUAL, RunOptions())
+    assert engine.state is RunState.IDLE, "a start that failed is no run"
+
+    with monkeypatch.context() as broken:
+        broken.setattr(history, "prune", fails)
+        await engine.start(RunTrigger.MANUAL, RunOptions())
+        await engine.wait()
+    assert engine.state is RunState.IDLE
+
+    await engine.start(RunTrigger.MANUAL, RunOptions())
+    record = await engine.wait()
+    assert record is not None and record.outcome is RunOutcome.COMPLETED
+
+
+async def test_a_run_still_starts_when_the_disk_has_become_read_only(
+    engine: SyncEngine, paths: ConfigPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A dying disk is often remounted read-only: that is when its last backup matters."""
+    await engine.start(RunTrigger.MANUAL, RunOptions())
+    await engine.wait()
+    real_open, real_chmod = Path.open, Path.chmod
+
+    def read_only(self: Path, mode: str = "r", *args: Any, **kwargs: Any) -> Any:
+        if self.is_relative_to(paths.config_dir) and mode != "r":
+            raise OSError(errno.EROFS, "Read-only file system", str(self))
+        return real_open(self, mode, *args, **kwargs)
+
+    def no_chmod(self: Path, mode: int) -> None:
+        if self.is_relative_to(paths.config_dir):
+            raise OSError(errno.EROFS, "Read-only file system", str(self))
+        real_chmod(self, mode)
+
+    monkeypatch.setattr(Path, "open", read_only)
+    monkeypatch.setattr(Path, "chmod", no_chmod)
+    paths.ensure()  # a restart in between: the service still comes up
+    await engine.start(RunTrigger.SCHEDULED, RunOptions())
+    record = await engine.wait()
+
+    assert record is not None and record.outcome is RunOutcome.COMPLETED
+    lock = try_run_lock(paths.runs_dir)
+    assert lock is not None, "the run gave it back"
+    lock.close()
+
+
+def test_only_a_read_only_disk_is_forgiven_not_a_folder_of_somebody_else(
+    paths: ConfigPaths, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """That one has to stop the start, with the line that says how to mend it (cli.py)."""
+
+    def not_ours(self: Path, *args: object) -> None:
+        raise PermissionError(errno.EPERM, "Operation not permitted", str(self))
+
+    monkeypatch.setattr(Path, "chmod", not_ours)
+    with pytest.raises(PermissionError):
+        paths.ensure()
+    monkeypatch.setattr(Path, "open", not_ours)
+    with pytest.raises(PermissionError):
+        try_run_lock(paths.runs_dir)

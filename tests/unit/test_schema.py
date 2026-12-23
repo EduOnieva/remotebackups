@@ -170,6 +170,22 @@ class TestSchedule:
         with pytest.raises(ValidationError, match="not a valid cron expression"):
             ScheduleConfig(cron="every monday")
 
+    @pytest.mark.parametrize("never", ["0 0 30 2 *", "0 0 31 4,6 *"])
+    def test_a_date_that_never_comes_is_rejected(self, never: str) -> None:
+        with pytest.raises(ValidationError, match="names a date that never comes"):
+            ScheduleConfig(cron=never)
+
+    @pytest.mark.parametrize("cron", ["0 0 29 2 *", "*/15 * * * *", "@daily"])
+    def test_a_rare_date_and_an_alias_are_fine(self, cron: str) -> None:
+        assert ScheduleConfig(cron=cron).cron == cron
+
+    # With seconds in front this reads "every night at two"; croniter takes them last, and it
+    # would run on the 2nd of every month. The other one ended with the year it names
+    @pytest.mark.parametrize("cron", ["0 0 2 * * *", "0 0 1 1 * 0 2020"])
+    def test_only_five_fields_are_taken(self, cron: str) -> None:
+        with pytest.raises(ValidationError, match="must have five fields: minute, hour, day"):
+            ScheduleConfig(cron=cron)
+
     def test_negative_timeout_is_rejected(self) -> None:
         with pytest.raises(ValidationError):
             ScheduleConfig(rsync_timeout=-1)
@@ -186,6 +202,15 @@ class TestRemote:
     )
     def test_policy_maps_to_ssh_option(self, policy: str, ssh_value: str) -> None:
         assert HostKeyPolicy(policy).ssh_value == ssh_value
+
+    @pytest.mark.parametrize(
+        ("host", "written"),
+        [("nas.example", "nas.example"), ("10.0.0.9", "10.0.0.9"), ("fd7a::1", "[fd7a::1]")],
+    )
+    def test_an_ipv6_address_goes_into_brackets_for_rsync_and_urls(
+        self, host: str, written: str
+    ) -> None:
+        assert RemoteConfig(host=host).url_host == written
 
     def test_password_is_a_secret(self) -> None:
         parsed = RemoteConfig(password="hunter2")

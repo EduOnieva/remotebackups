@@ -160,3 +160,11 @@ def test_under_the_instances_lock_no_command_carries_delete() -> None:
         "/data/docs/",
         "backup@10.0.0.9:/mnt/backup/docs/",
     ]  # fmt: skip
+
+
+def test_an_ipv6_destination_stands_in_brackets() -> None:
+    """Without them rsync takes everything after the first colon for the path."""
+    remote = RemoteConfig(host="fd7a:115c:a1e0::1", user="backup")
+    folder = FolderConfig(source="/data/docs", destination="/mnt/backup/docs")
+    command = RsyncCommandBuilder(RsyncConfig(), remote, ["ssh"]).build(folder, RunOptions())
+    assert command.argv[-1] == "backup@[fd7a:115c:a1e0::1]:/mnt/backup/docs/"

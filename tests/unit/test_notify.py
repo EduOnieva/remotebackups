@@ -3,6 +3,7 @@ import json
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
+from http.client import InvalidURL
 from typing import Any
 
 import pytest
@@ -236,3 +237,18 @@ async def test_the_counts_of_a_message_name_the_warnings(
     # The first good run after a problem is told, warning or not
     assert recovered["event"] == "run_recovered"
     assert recovered["message"].endswith("2 of 3 folders ok, 0 failed, 1 with a warning.")
+
+
+async def test_an_error_that_quotes_the_address_is_named_and_not_shown(
+    notified: Config, recorder: Recorder, caplog: pytest.LogCaptureFixture
+) -> None:
+    # What http.client raises for an address with a space: it holds the path and the query
+    recorder.error = InvalidURL("URL can't contain control characters. '/topic?token=SECRET x'")
+    n = notifier(notified, recorder)
+    n.run_finished(run(RunOutcome.FAILED, failed=3))
+    await settle(n)
+    assert "Notification not sent: event=run_problem error=InvalidURL" in caplog.text
+    assert "SECRET" not in caplog.text
+
+    with pytest.raises(NotifyError, match=r"^the message was not delivered: InvalidURL$"):
+        await n.send_test()

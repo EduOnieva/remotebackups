@@ -74,5 +74,5 @@ class RsyncCommandBuilder:
         argv += ["-e", " ".join(self._ssh_command)]
         # Trailing slashes: copy the folder's contents into the destination, not the folder itself
         argv.append(f"{folder.source}/")
-        argv.append(f"{self._remote.user}@{self._remote.host}:{folder.destination}/")
+        argv.append(f"{self._remote.user}@{self._remote.url_host}:{folder.destination}/")
         return RsyncCommand(argv=argv, env=env)

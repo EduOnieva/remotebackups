@@ -242,6 +242,7 @@ def test_editing_from_the_page_needs_a_login(monkeypatch: pytest.MonkeyPatch) ->
     ("variable", "value"),
     [
         ("NOTIFY_URL", "hooks.example/abc?token=a-secret-in-the-address"),
+        ("NOTIFY_URL", "https://ntfy.example/a-secret-topic?tpl=yes&t={{ .title }}"),
         ("WEB_TOKEN", "tooshort"),
         ("WEB_SESSION_SECRET", "tooshort"),
     ],
@@ -275,3 +276,80 @@ def test_an_empty_host_or_user_is_not_set(monkeypatch: pytest.MonkeyPatch) -> No
     assert (env.remote_host, env.remote_user) == (None, None)
     with pytest.raises(ConfigError, match="REMOTE_HOST and REMOTE_USER are required"):
         config_from_text("folders:\n  - {source: /data/docs, destination: /mnt/x}\n", env)
+
+
+@pytest.mark.parametrize("blank", ["", "  "])
+@pytest.mark.parametrize(
+    "variable",
+    [
+        "REMOTE_PORT",
+        "SSH_KEY",
+        "SSH_PASSWORD",
+        "TRUENAS_API_KEY",
+        "TRUENAS_HOST",
+        "TRUENAS_USERNAME",
+        "NOTIFY_URL",
+    ],
+)
+def test_an_empty_variable_is_not_set(
+    monkeypatch: pytest.MonkeyPatch, variable: str, blank: str
+) -> None:
+    monkeypatch.setenv(variable, blank)
+    assert getattr(EnvSettings(), variable.lower()) is None
+
+
+@pytest.mark.parametrize(
+    "variable",
+    [
+        "WEB_TOKEN",
+        "WEB_READ_TOKEN",
+        "WEB_SESSION_SECRET",
+        "WEB_EDIT_CONFIG",
+        "OIDC_ISSUER",
+        "OIDC_CLIENT_ID",
+        "OIDC_CLIENT_SECRET",
+        "OIDC_GROUP",
+        "WEB_PUBLIC_URL",
+        "ALLOW_DELETE",
+        "SSH_HOST_KEY",
+        "SSH_HOST_KEY_POLICY",
+        "TRUENAS_VERIFY_TLS",
+    ],
+)
+def test_an_empty_lock_is_refused_since_ignoring_it_would_open_it(
+    monkeypatch: pytest.MonkeyPatch, variable: str
+) -> None:
+    for name, value in SIGN_IN.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv(variable, "")
+    with pytest.raises(ValidationError) as refused:
+        EnvSettings()
+    assert format_validation_errors(refused.value, SECRET_FIELDS)[0].startswith(variable.lower())
+
+
+@pytest.mark.parametrize(
+    "written", ["fd7a:115c:a1e0::1", "[fd7a:115c:a1e0::1]", " fd7a:115c:a1e0::1 "]
+)
+def test_an_ipv6_destination_is_kept_without_brackets(
+    monkeypatch: pytest.MonkeyPatch, written: str
+) -> None:
+    monkeypatch.setenv("REMOTE_HOST", written)
+    assert EnvSettings().remote_host == "fd7a:115c:a1e0::1"
+
+
+def test_a_space_at_the_end_of_the_webhooks_address_does_no_harm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("NOTIFY_URL", "https://hooks.example/abc ")
+    assert EnvSettings().notify_url == SecretStr("https://hooks.example/abc")
+
+
+def test_a_secret_file_that_is_empty_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Taken as not set, an empty FILE__NOTIFY_URL would mean no message ever, and no word."""
+    secret = tmp_path / "notify_url"
+    secret.write_text("\n")
+    monkeypatch.setenv("FILE__NOTIFY_URL", str(secret))
+    with pytest.raises(ValueError, match=rf"FILE__NOTIFY_URL points to an empty file: {secret}"):
+        EnvSettings()

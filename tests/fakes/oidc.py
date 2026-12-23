@@ -6,6 +6,8 @@ so the checks in the application run for real. The knobs make it misbehave one w
 
 import base64
 import hashlib
+import hmac
+import json
 import secrets
 import time
 from dataclasses import dataclass, field
@@ -142,5 +144,20 @@ class FakeProvider:
             claims["nonce"] = "not-the-nonce-that-was-sent"
         elif self.wrong == "expired":
             claims["iat"], claims["exp"] = now - 7200, now - 3600
+        elif self.wrong == "signed with the client secret":
+            return _hs256(claims, CLIENT_SECRET.encode())
+        elif self.wrong == "signed with the public key":
+            return _hs256(claims, KEY.as_pem(private=False))
         key = OTHER_KEY if self.wrong == "signature" else KEY
         return jwt.encode({"alg": "RS256", "kid": "provider-key"}, claims, key)
+
+
+def _hs256(claims: dict[str, Any], secret: bytes) -> str:
+    """By hand: a library that means well refuses to sign with somebody's public key."""
+
+    def part(raw: bytes) -> str:
+        return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+    head = {"alg": "HS256", "kid": "provider-key"}
+    signed = f"{part(json.dumps(head).encode())}.{part(json.dumps(claims).encode())}"
+    return f"{signed}.{part(hmac.new(secret, signed.encode(), hashlib.sha256).digest())}"

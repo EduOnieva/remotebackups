@@ -67,6 +67,9 @@ class FileEnvSource(PydanticBaseSettingsSource):
             raise ValueError(
                 f"{FILE_PREFIX}{field_name.upper()} points to an unreadable file: {exc}"
             ) from exc
+        if not value.strip():
+            # Not a placeholder, as an empty variable may be: a secret that was never written
+            raise ValueError(f"{FILE_PREFIX}{field_name.upper()} points to an empty file: {path}")
         return value, field_name, False
 
     def __call__(self) -> dict[str, Any]:
@@ -149,11 +152,39 @@ class EnvSettings(BaseSettings):
         except ValueError as exc:
             raise ValueError("must be an IPv4 or IPv6 address, such as 127.0.0.1 or ::") from exc
 
+    @field_validator(
+        "remote_host",
+        "remote_user",
+        "remote_port",
+        "ssh_key",
+        "ssh_password",
+        "truenas_api_key",
+        "truenas_host",
+        "truenas_username",
+        "notify_url",
+        mode="before",
+    )
+    @classmethod
+    def blank_is_unset(cls, value: Any) -> Any:
+        # `REMOTE_HOST=${REMOTE_HOST}` in a compose file gives an empty value, not none
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator(
+        "ssh_host_key", "oidc_client_id", "oidc_client_secret", "oidc_group", mode="before"
+    )
+    @classmethod
+    def a_lock_is_never_blank(cls, value: Any) -> Any:
+        # Taken as unset, an empty OIDC_GROUP would let everybody in. The other locks refuse an
+        # empty value by their own rule: too short, no address, no choice
+        if isinstance(value, str) and not value.strip():
+            raise ValueError("is empty: give it a value, or take the variable out")
+        return value
+
     @field_validator("remote_host", "remote_user")
     @classmethod
-    def blank_is_unset(cls, value: str | None) -> str | None:
-        # `REMOTE_HOST=${REMOTE_HOST}` in a compose file gives an empty value, not none
-        return (value.strip() or None) if value is not None else None
+    def trimmed(cls, value: str | None) -> str | None:
+        # An IPv6 address may come in brackets, which ssh does not take (schema.py has url_host)
+        return value.strip().removeprefix("[").removesuffix("]") if value is not None else None
 
     @field_validator("web_token", "web_read_token")
     @classmethod
@@ -185,9 +216,14 @@ class EnvSettings(BaseSettings):
     @field_validator("notify_url")
     @classmethod
     def a_web_address(cls, value: SecretStr | None) -> SecretStr | None:
-        if value is not None and not value.get_secret_value().startswith(("http://", "https://")):
+        if value is None:
+            return None
+        url = value.get_secret_value().strip()
+        if not url.startswith(("http://", "https://")):
             raise ValueError("must start with http:// or https://")
-        return value
+        if any(sign.isspace() for sign in url):
+            raise ValueError("must not have a space in it; write %20 instead")
+        return SecretStr(url)
 
     @model_validator(mode="after")
     def nothing_left_from_2x(self) -> Self:

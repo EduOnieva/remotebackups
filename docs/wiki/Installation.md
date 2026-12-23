@@ -198,13 +198,26 @@ on upgrade: `remotebackups print-example-config` prints the current template so 
 new keys, and every new key has a default.
 
 Moving from 2.x to 3.0 is not a plain update: settings moved between the compose file and
-`config.yaml`, and the container refuses to start until they are in place. The
+`config.yaml`, and the container refuses to start until they are in place. A few mistakes
+that 2.x let pass are refused as well, such as two folders with the same destination. The
 [changelog](https://github.com/EduOnieva/remotebackups/blob/main/CHANGELOG.md)'s 3.0 section
 lists every one, each refusal line names its fix, and [[Troubleshooting]] explains the lines.
+
+Ask the new image first, while the old container goes on working:
+
+```bash
+docker compose pull
+docker compose run --rm --no-deps remotebackups check-config    # your files, read by the new version
+```
+
+It starts no backup and changes nothing that runs; without `--no-deps`, Compose might replace
+the Tailscale sidecar, and the running container would lose its network. It names the
+problems of the compose file first and those of `config.yaml` once these are gone, so repeat
+it until it says `OK`, and only then `docker compose up -d`.
 
 ## First start
 
 The first start writes a commented `config/config.yaml` and keeps running, with the UI up and
-no folders. Add `folders:` to the file, and they are picked up before the next run, no
-restart needed. `docker exec remotebackups remotebackups check-config` validates the file and
-summarises it.
+no folders. Put yours in place of its line `folders: []`; they are picked up before the next
+run, no restart needed. `docker exec remotebackups remotebackups check-config` validates the
+file and summarises it.

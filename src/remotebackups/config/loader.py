@@ -6,7 +6,9 @@ be set in both places, so nothing overrides anything.
 """
 
 import logging
+from collections.abc import Hashable
 from importlib.resources import files
+from pathlib import Path
 from typing import Any
 
 import yaml
@@ -48,6 +50,9 @@ REMOVED_KEYS: dict[tuple[str, str], str] = {
 }
 # A section the file may not hold at all, not even empty
 ENVIRONMENT_SECTIONS = frozenset({"remote"})
+# Sections that are a group of keys, so a bare heading says nothing. `folders` is not one: a
+# list of folders that ended up empty is worth an error
+KEY_SECTIONS = frozenset(Config.model_fields) - {"folders"}
 
 
 class ConfigError(Exception):
@@ -61,12 +66,21 @@ class ConfigError(Exception):
 def load_config(paths: ConfigPaths, env: EnvSettings) -> Config:
     """The effective configuration: the file's settings and the environment's, each from its
     one home, plus what the UI paused."""
-    content = paths.config_file.read_bytes() if paths.config_file.exists() else b""
+    content = file_content(paths.config_file)
     config = config_from_text(decoded(content, str(paths.config_file)), env, str(paths.config_file))
     pauses = Pauses(paths.pauses_file).read()
     config.set_paused(pauses.folders)
     config.set_schedule_paused(pauses.schedule)
     return config
+
+
+def file_content(path: Path) -> bytes:
+    """What config.yaml holds; nothing when there is none. A file that cannot be read is a
+    problem of the configuration too, so whoever asks every minute goes on asking."""
+    try:
+        return path.read_bytes() if path.exists() else b""
+    except OSError as exc:
+        raise ConfigError([f"{path}: cannot be read ({exc.strerror})"]) from exc
 
 
 def decoded(content: bytes, where: str) -> str:
@@ -179,10 +193,32 @@ def format_validation_errors(
     return problems
 
 
+class _OnceLoader(yaml.SafeLoader):
+    """Refuses a key that is written twice in one place. YAML itself keeps the second, so
+    another `folders:` further down would drop every folder of the first without a word. An
+    empty list above is no loss: the file of the first start holds `folders: []`."""
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Hashable, Any]:
+        lines: dict[str, int] = {}
+        for key, value in node.value:
+            if not isinstance(key, yaml.ScalarNode) or key.value == "<<":  # all merges count
+                continue
+            line = key.start_mark.line + 1
+            if key.value in lines:
+                raise yaml.constructor.ConstructorError(
+                    problem=f"'{key.value}' is written twice, in line {lines[key.value]} and in "
+                    f"line {line}, and only the second would count"
+                )
+            # A bare `cron:` is a value all the same: it switches the schedule off
+            if value.value or not isinstance(value, yaml.CollectionNode):
+                lines[key.value] = line
+        return super().construct_mapping(node, deep=deep)
+
+
 def _parse(text: str, where: str) -> dict[str, Any]:
     try:
-        loaded = yaml.safe_load(text)
-    except yaml.YAMLError as exc:
+        loaded = yaml.load(text, Loader=_OnceLoader)
+    except (yaml.YAMLError, ValueError) as exc:  # ValueError: a date such as 2026-02-30
         raise ConfigError([f"{where}: invalid YAML: {exc}"]) from exc
     if loaded is None:
         return {}
@@ -209,7 +245,7 @@ def _only_file_keys(file_values: dict[str, Any]) -> tuple[list[str], dict[str, A
                     f"{section}: this section moved to the environment in 3.0; take it out of "
                     "config.yaml"
                 )
-            else:
+            elif values is not None or section not in KEY_SECTIONS:
                 kept[section] = values
             continue
         rest = {}

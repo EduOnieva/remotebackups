@@ -4,7 +4,7 @@ import re
 from collections.abc import Callable
 
 import pytest
-from playwright.sync_api import Dialog, Page, expect
+from playwright.sync_api import Dialog, Page, Route, expect
 from pydantic import SecretStr
 
 from remotebackups.config import Config, ConfigError, EnvSettings, load_config
@@ -849,6 +849,53 @@ def test_on_a_narrow_phone_the_settings_and_the_folder_dialog_fit_the_screen(
     page.locator("#folder-add").click()
     expect(page.locator("#folder-dialog")).to_be_visible()
     assert overflow("#folder-dialog, #folder-dialog *") <= 0
+
+
+def test_the_log_of_a_run_picked_first_does_not_end_up_in_the_next_ones(
+    page: Page, server: str, harness: Harness
+) -> None:
+    first, second, latest = (harness.finished_run() for _ in range(3))
+    for run in (first, second, latest):
+        harness.history.log_path(run.id).write_text(f"a line of {run.id}\n")
+    held: list[Route] = []
+
+    def hold(route: Route) -> None:
+        held.append(route)
+
+    page.route(f"**/api/runs/{first.id}/log?**", hold)
+    page.goto(server)
+    page.locator("#runs-card summary").click()
+
+    page.locator(f'#runs tr[data-id="{first.id}"]').click()
+    page.locator(f'#runs tr[data-id="{second.id}"]').click()
+    expect(page.locator("#log")).to_have_text(f"a line of {second.id}\n")
+    # The first answer comes in late, as over a slow line
+    with page.expect_response(f"**/api/runs/{first.id}/log?**"):
+        held[0].continue_()
+    page.wait_for_timeout(300)
+
+    expect(page.locator("#log")).to_have_text(f"a line of {second.id}\n")
+
+
+def test_a_mistyped_number_is_a_problem_and_not_an_empty_field(
+    page: Page, editing_server: str, paths: ConfigPaths
+) -> None:
+    by_hand = paths.config_file.read_text()
+    log_in(page, editing_server)
+    page.locator("#settings-card summary").click()
+    expect(page.locator("#set-cron")).to_have_value("30 2 * * 1")
+
+    page.locator("#set-unhealthy").press_sequentially("2-6")
+    page.locator("#settings-save").click()
+
+    expect(page.locator("#settings-problems li")).to_have_text(
+        ["schedule.unhealthy_after_hours: is not a number"]
+    )
+    assert paths.config_file.read_text() == by_hand
+    page.locator("#set-unhealthy").fill("26")
+    page.locator("#settings-save").click()
+    expect(page.locator("#toast")).to_have_text("Settings saved. It counts from the next run.")
+    assert load_config(paths, EnvSettings()).schedule.unhealthy_after_hours == 26
 
 
 def test_a_destination_inside_another_folders_is_refused_in_the_dialog(

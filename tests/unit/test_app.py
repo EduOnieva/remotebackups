@@ -18,7 +18,14 @@ from remotebackups.config import ConfigError, EnvSettings
 from remotebackups.config.paused import Pauses
 from remotebackups.paths import ConfigPaths
 from remotebackups.scheduler import CronScheduler
-from remotebackups.sync import RunOptions, RunOutcome, RunRecord, RunTrigger, try_run_lock
+from remotebackups.sync import (
+    FolderResult,
+    RunOptions,
+    RunOutcome,
+    RunRecord,
+    RunTrigger,
+    try_run_lock,
+)
 from tests.fakes.clock import FakeClock
 from tests.fakes.control import FakeBinaries
 from tests.fakes.webhook import Receiver
@@ -149,6 +156,7 @@ async def test_health_asks_the_scheduler_whether_the_copies_have_stopped(
         started_at=clock.now() - timedelta(days=3),
         finished_at=clock.now(),
         outcome=RunOutcome.COMPLETED,
+        folders=[FolderResult(name="docs", source=str(source), destination="/mnt/backup/docs")],
     )
     app.history.save(good)
     assert app.copies_stopped() is None

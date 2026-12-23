@@ -5,7 +5,7 @@ from pydantic import SecretStr
 from remotebackups.config import ConfigError, FolderConfig
 from remotebackups.config.schema import NotifyConfig, Ownership, RsyncConfig
 from remotebackups.notify import NotifyError
-from remotebackups.sync import RunOutcome
+from remotebackups.sync import FolderStatus, RunOutcome
 from remotebackups.truenas.models import AlertInfo, PoolInfo
 from remotebackups.truenas.service import TrueNASDetails
 from tests.fakes.web import Harness
@@ -605,3 +605,32 @@ async def test_runs_can_be_asked_for_in_pages_with_the_total_in_a_header(
     assert (await client.get("/api/runs?limit=2&offset=4")).json()[0]["id"] == ids[4]
     assert (await client.get("/api/runs?offset=99")).json() == []
     assert (await client.get("/api/runs?offset=-1")).status_code == 422
+
+
+@pytest.mark.parametrize("outcome", [RunOutcome.FAILED, RunOutcome.ABORTED])
+async def test_sync_errors_counts_the_folders_a_run_never_reached(
+    client: AsyncClient, harness: Harness, outcome: RunOutcome
+) -> None:
+    """A night without the SSH key once showed 0 errors on the dashboard: its folders were
+    skipped, not failed."""
+    run = harness.finished_run(outcome)
+    for folder in run.folders:
+        folder.status = FolderStatus.SKIPPED
+    harness.history.save(run)
+    assert (await client.get("/api/pool_status")).json()["sync_errors"] == len(run.folders)
+
+    # Trying it out with a dry run copies nothing, so the number stays
+    rehearsal = harness.finished_run()
+    rehearsal.dry_run = True
+    harness.history.save(rehearsal)
+    assert (await client.get("/api/pool_status")).json()["sync_errors"] == len(run.folders)
+
+    harness.finished_run()
+    assert (await client.get("/api/pool_status")).json()["sync_errors"] == 0
+
+
+async def test_a_run_somebody_stopped_is_no_error(client: AsyncClient, harness: Harness) -> None:
+    run = harness.finished_run(RunOutcome.CANCELLED)
+    run.folders[-1].status = FolderStatus.SKIPPED
+    harness.history.save(run)
+    assert (await client.get("/api/pool_status")).json()["sync_errors"] == 0

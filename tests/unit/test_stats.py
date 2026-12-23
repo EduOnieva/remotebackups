@@ -1,5 +1,7 @@
 from datetime import UTC, datetime
 
+import pytest
+
 from remotebackups.sync.models import FolderResult, FolderStatus, RsyncStats, RunRecord, RunTrigger
 from remotebackups.sync.stats import add_tries, dry_run_counts, parse_stats
 
@@ -106,3 +108,22 @@ def test_a_try_without_a_summary_leaves_the_other_ones() -> None:
     assert add_tries(only, None) == only
     assert add_tries(None, only) == only
     assert add_tries(None, None) is None
+
+
+@pytest.mark.parametrize(
+    ("size", "sent", "expected"),
+    [
+        # What rsync 3.5.2 wrote for one transfer: plain, with -h, with -hh and with --no-h
+        ("5,000,006", "5,001,398", (5_000_006, 5_001_398)),
+        ("5.00M", "5.00M", (5_000_000, 5_000_000)),
+        ("4.77Mi", "4.77Mi", (5_001_708, 5_001_708)),
+        ("5000006", "5001398", (5_000_006, 5_001_398)),
+        ("1.23T", "57", (1_230_000_000_000, 57)),
+    ],
+)
+def test_sizes_are_read_however_the_options_make_rsync_write_them(
+    size: str, sent: str, expected: tuple[int, int]
+) -> None:
+    stats = parse_stats([f"Total file size: {size} bytes", f"Total bytes sent: {sent}"])
+    assert stats is not None
+    assert (stats.total_size, stats.bytes_sent) == expected

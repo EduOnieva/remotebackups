@@ -10,12 +10,13 @@ environment only; the loader refuses them in the file and fills them in from the
 
 import shlex
 from collections.abc import Iterable
+from datetime import UTC, datetime
 from enum import StrEnum
 from itertools import combinations
 from pathlib import PurePosixPath
 from typing import Any, Literal, Self
 
-from croniter import croniter
+from croniter import CroniterBadDateError, croniter
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -47,6 +48,8 @@ SHORT_WITH_VALUE = frozenset("B@efMT")
 # Deletes from the source: never wanted from a backup tool, whatever the run
 NEVER_OPTIONS = ("--remove-source-files", "--remove-sent-files")
 MIB = 1024 * 1024
+# Where the search for a cron expression's first date begins; any day does
+ANY_DAY = datetime(2000, 1, 1, tzinfo=UTC)
 
 
 class StrictModel(BaseModel):
@@ -91,6 +94,12 @@ class RemoteConfig(StrictModel):
             self.host_key_policy = HostKeyPolicy.STRICT
         return self
 
+    @property
+    def url_host(self) -> str:
+        """The host as rsync and a URL take it: an IPv6 address stands in brackets."""
+        host = self.host or ""
+        return f"[{host}]" if ":" in host else host
+
 
 class ScheduleConfig(StrictModel):
     cron: str | None = "30 2 * * 1"
@@ -107,8 +116,17 @@ class ScheduleConfig(StrictModel):
     @field_validator("cron")
     @classmethod
     def must_be_valid_cron(cls, value: str | None) -> str | None:
-        if value is not None and not croniter.is_valid(value):
+        if value is None:
+            return None
+        if not croniter.is_valid(value):
             raise ValueError("is not a valid cron expression")
+        if len(value.split()) not in (1, 5):  # one: an alias such as @daily
+            # croniter also takes seconds and years; "0 0 2 * * *" then means the 2nd of a month
+            raise ValueError("must have five fields: minute, hour, day, month and weekday")
+        try:
+            croniter(value, ANY_DAY).get_next()
+        except CroniterBadDateError as exc:
+            raise ValueError("names a date that never comes") from exc
         return value
 
 

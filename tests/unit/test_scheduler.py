@@ -415,3 +415,125 @@ async def test_a_pause_that_is_over_is_no_longer_named_as_the_reason(
     assert stopped(scheduler, last_good=None) == (
         "the copies have stopped: no good run since 2026-10-29 13:00"
     )
+
+
+async def test_an_unexpected_error_does_not_end_the_schedule(
+    clock: FakeClock, make_config: Callable[..., Config], caplog: pytest.LogCaptureFixture
+) -> None:
+    """The loop once died of it, and no scheduled run started until the container did."""
+    engine = FakeEngine(clock)
+    failures = [RuntimeError("a bug"), RuntimeError("a bug")]
+    starting = engine.start
+
+    async def sometimes(trigger: RunTrigger, options: RunOptions) -> RunRecord:
+        if failures:
+            raise failures.pop()
+        return await starting(trigger, options)
+
+    engine.start = sometimes  # type: ignore[method-assign]
+    clock.limit = FIRST_DUE + timedelta(minutes=5)
+    config = make_config(schedule={"cron": "30 1 * * *"})
+    scheduler = CronScheduler(provider_for(config), MADRID, engine, clock)
+    with caplog.at_level(logging.ERROR, logger="remotebackups.scheduler"):
+        await run_until(scheduler, lambda: len(engine.calls) == 1)
+
+    assert engine.fired_at == [FIRST_DUE + timedelta(minutes=2)], "tried again every minute"
+    assert caplog.text.count("The scheduler hit an unexpected error") == 1
+
+
+@pytest.mark.parametrize(
+    ("cron", "after", "runs"),
+    [
+        # The clock goes back at three: 02:30 comes twice, and a nightly run once
+        ("30 2 * * *", datetime(2027, 10, 30, 12), ["31 Oct 02:30 CEST", "01 Nov 02:30 CET"]),
+        ("30 2 * * 0", datetime(2027, 10, 30, 12), ["31 Oct 02:30 CEST", "07 Nov 02:30 CET"]),
+        ("30 * * * *", datetime(2027, 10, 31, 1, 45), ["31 Oct 02:30 CEST", "31 Oct 02:30 CET"]),
+        ("@hourly", datetime(2027, 10, 31, 1, 45), ["31 Oct 02:00 CEST", "31 Oct 02:00 CET"]),
+        # It goes forward at two: 02:30 never comes, and the run starts when the gap is over
+        ("30 2 * * *", datetime(2027, 3, 27, 12), ["28 Mar 03:00 CEST", "29 Mar 02:30 CEST"]),
+    ],
+)
+def test_a_run_at_a_fixed_hour_starts_once_in_the_nights_the_clock_changes(
+    clock: FakeClock,
+    make_config: Callable[..., Config],
+    cron: str,
+    after: datetime,
+    runs: list[str],
+) -> None:
+    scheduler = CronScheduler(provider_for(make_config()), MADRID, FakeEngine(clock), clock)
+    first = scheduler._next_after(cron, after.replace(tzinfo=MADRID))
+    # As the loop does: the next one is worked out a moment after this one was due
+    second = scheduler._next_after(cron, first.astimezone(UTC) + timedelta(seconds=1))
+    assert [f"{run:%d %b %H:%M %Z}" for run in (first, second)] == runs
+
+
+async def test_a_changed_schedule_is_judged_from_its_own_first_run(
+    clock: FakeClock, make_config: Callable[..., Config]
+) -> None:
+    """Going from weekly to nightly once turned the container unhealthy on the spot."""
+    configs = [make_config()]  # the default: Monday 02:30
+    scheduler = CronScheduler(lambda: configs[-1], MADRID, FakeEngine(clock), clock)
+    await read_schedule(scheduler, clock)
+    monday = datetime(2026, 11, 2, 1, 40, tzinfo=UTC)
+
+    # On Thursday it becomes nightly; nobody promised a run for the nights before
+    configs.append(make_config(schedule={"cron": "30 2 * * *"}))
+    clock.current = clock.limit = datetime(2026, 11, 5, 11, 0, tzinfo=UTC)
+    friday = datetime(2026, 11, 6, 2, 30, tzinfo=MADRID)
+    await run_until(scheduler, lambda: scheduler.next_run_at == friday)
+    assert stopped(scheduler, last_good=monday) is None
+    assert stopped(scheduler, last_good=None) is None, "one that never ran before is no other"
+
+    clock.current = friday + timedelta(minutes=1)
+    assert stopped(scheduler, last_good=monday) == (
+        "the copies have stopped: the last good run ended 2026-11-02 02:40"
+    )
+    clock.current = friday + timedelta(hours=2, minutes=1)
+    assert stopped(scheduler, last_good=None) == (
+        "the copies have stopped: no good run since 2026-11-05 12:00"
+    )
+
+
+async def test_with_every_folder_paused_no_run_starts_and_the_copies_count_as_stopped(
+    clock: FakeClock, make_config: Callable[..., Config], caplog: pytest.LogCaptureFixture
+) -> None:
+    config = make_config(schedule={"cron": "30 1 * * *"})
+    config.set_paused(["docs", "photos"])
+    engine = FakeEngine(clock)
+    clock.limit = FIRST_DUE + timedelta(minutes=1)
+    scheduler = CronScheduler(provider_for(config), MADRID, engine, clock)
+    with caplog.at_level(logging.WARNING, logger="remotebackups.scheduler"):
+        await run_until(
+            scheduler, lambda: scheduler.next_run_at == datetime(2026, 10, 31, 1, 30, tzinfo=MADRID)
+        )
+    assert engine.calls == [], "a run of nothing would look like a good one"
+    assert "Scheduled run skipped: every folder is paused from the UI" in caplog.text
+
+    clock.current = FIRST_DUE + timedelta(hours=3)
+    assert stopped(scheduler, last_good=None) == (
+        "the copies have stopped: no good run since 2026-10-29 13:00; every folder is paused "
+        "from the UI"
+    )
+
+
+async def test_without_a_folder_nothing_is_judged_unless_there_was_a_copy_before(
+    clock: FakeClock, make_config: Callable[..., Config], caplog: pytest.LogCaptureFixture
+) -> None:
+    config = make_config((), schedule={"cron": "30 1 * * *"})
+    engine = FakeEngine(clock)
+    clock.limit = FIRST_DUE + timedelta(minutes=1)
+    scheduler = CronScheduler(provider_for(config), MADRID, engine, clock)
+    with caplog.at_level(logging.WARNING, logger="remotebackups.scheduler"):
+        await run_until(
+            scheduler, lambda: scheduler.next_run_at == datetime(2026, 10, 31, 1, 30, tzinfo=MADRID)
+        )
+    assert engine.calls == []
+    assert "Scheduled run skipped: no folder is enabled in config.yaml" in caplog.text
+
+    clock.current = FIRST_DUE + timedelta(days=9)
+    assert stopped(scheduler, last_good=None) is None, "a new container that has none yet"
+    # One that did copy has lost its folders, as when config.yaml was emptied by accident
+    assert stopped(scheduler, last_good=STARTED) == (
+        "the copies have stopped: the last good run ended 2026-10-29 13:00; no folder is "
+        "enabled in config.yaml"
+    )

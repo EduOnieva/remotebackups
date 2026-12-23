@@ -34,7 +34,7 @@ docker exec remotebackups remotebackups print-config --redact  # the file's part
 
 | Variable | Default | Detail |
 |---|---|---|
-| `REMOTE_HOST` | required | Destination host: IP, DNS or MagicDNS name |
+| `REMOTE_HOST` | required | Destination host: IP, DNS or MagicDNS name. An IPv6 address with or without brackets |
 | `REMOTE_USER` | required | SSH user on the destination |
 | `REMOTE_PORT` | `22` | SSH port |
 | `SSH_KEY` | `/run/secrets/ssh_key` | Path of the private key inside the container. A bare name is looked up under `/run/secrets` |
@@ -42,7 +42,7 @@ docker exec remotebackups remotebackups print-config --redact  # the file's part
 | `SSH_HOST_KEY_POLICY` | `tofu` | `tofu` pins the host key on first use and refuses changes; `strict` requires an already known key; `insecure` ignores host keys |
 | `SSH_HOST_KEY` | | A pinned host key: the line `ssh-keyscan` prints, without the host name in front, such as `ssh-ed25519 AAAA...`. With it the policy is `strict` |
 | `TRUENAS_API_KEY` | | The TrueNAS card and the pool details in `/api/pool_status` are on when this is set; there is no other switch |
-| `TRUENAS_HOST` | `REMOTE_HOST` | TrueNAS address when the API is not on the SSH host; may carry a port, `nas:8443` |
+| `TRUENAS_HOST` | `REMOTE_HOST` | TrueNAS address when the API is not on the SSH host; may carry a port, `nas:8443`. An IPv6 address needs brackets here |
 | `TRUENAS_USERNAME` | | The API key's user. Set it on TrueNAS 25.04 and later: the card then logs in with `auth.login_ex`; without it, with the older method that TrueNAS removes in release 28 |
 | `TRUENAS_VERIFY_TLS` | `false` | Verify the TrueNAS certificate; home NAS boxes usually have a self-signed one |
 | `NOTIFY_URL` | | The webhook that gets a message when a backup needs attention; pass it as `FILE__NOTIFY_URL` when it carries a token. See [[Operations]] |
@@ -67,6 +67,13 @@ docker exec remotebackups remotebackups print-config --redact  # the file's part
 | `FILE__<VAR>` | | Read `<VAR>` from the named file; wins over a plain `<VAR>`. The way to pass `TRUENAS_API_KEY`, `SSH_PASSWORD`, `OIDC_CLIENT_SECRET` and the tokens |
 
 None of these has a key in `config.yaml`.
+
+A variable that is there but empty, as `X=${X}` in a compose file gives it when `X` is not
+set, counts as not set: the `REMOTE_` ones, `SSH_KEY`, `SSH_PASSWORD`, `TRUENAS_API_KEY`,
+`TRUENAS_HOST`, `TRUENAS_USERNAME` and `NOTIFY_URL`. What locks or verifies something, such
+as a token, `OIDC_GROUP`, `SSH_HOST_KEY` or `ALLOW_DELETE`, is refused when it is empty:
+ignoring it would quietly take that away. A `FILE__<VAR>` whose file is empty is always
+refused, since that is a secret somebody forgot to write.
 
 ### The destination
 
@@ -98,7 +105,14 @@ the file ([[Networking]]), and a lock belongs where the page cannot reach.
 
 Every key is optional. The file written on first start lists them all with comments;
 `remotebackups print-example-config` prints the current template after an upgrade. Unknown
-keys are an error, so a typo cannot be silently ignored. None of these keys has a variable.
+keys are an error, so a typo cannot be silently ignored, and so is a key written twice in
+one place: YAML would keep the second and drop the first without a word. Only an
+empty list may stay above the real one, such as the `folders: []` of the file from the first
+start. A
+heading with nothing under it, such as a bare `notify:`, is as if it was not there. Two are
+mistakes all the same: a bare `folders:`, since losing every folder may be an accident
+(`folders: []` says that there is none), and `remote:`, which is gone from this file. None
+of these keys has a variable.
 
 ```yaml
 schedule:
@@ -144,11 +158,19 @@ history:
 
 ### schedule
 
-`cron` is a standard five-field expression evaluated in `TZ`. The scheduler re-reads it
+`cron` is a standard five-field expression evaluated in `TZ`, or an alias such as
+`@daily`. One with seconds or a year is refused, and so is a date that never comes, such as
+30 February. The scheduler re-reads it
 every minute, so a change moves the next run within a minute. If the host sleeps past a due
 time, the run fires once on wake instead of being lost or repeated; a run that was due while
 the container was stopped is not made up, the next one on the schedule is simply the next.
 A scheduled run that finds another run active is skipped with a warning, never queued.
+With nothing to copy, because every folder is paused or none is enabled, no run is started
+either.
+
+Two nights a year the clock changes. When it goes back, one hour comes twice, and a run at
+a fixed hour in it starts once, in the first of the two. When it goes forward, a run that
+was due in the hour that is left out starts right after the gap.
 
 `rsync_timeout` becomes `--timeout` on scheduled runs only: a NAS that went to sleep cannot
 hold a run forever. Manual runs are left alone, since someone is watching them.
@@ -290,12 +312,12 @@ the NAS on every request.
 
 ### notify
 
-With `NOTIFY_URL` set in the environment, the service posts a message when a backup needs
-attention and again when it is fine; [[Operations]] lists the events and how common
-receivers take them. The address must start with `http://` or `https://`, and is a secret
-like the API key, since it often carries the receiver's token: pass it as `FILE__NOTIFY_URL`.
-`name` is this instance's name at the start of each message. `unreachable_after` is how many
-failed checks of the login in a row make a
+With `NOTIFY_URL` set in the environment, the service posts a message when a backup
+needs attention and again when it is fine; [[Operations]] lists the events and how
+common receivers take them. The address must start with `http://` or `https://` and have
+no space in it, and is a secret like the API key, since it often carries the receiver's
+token: pass it as `FILE__NOTIFY_URL`. `name` is this instance's name at the start of
+each message. `unreachable_after` is how many failed checks of the login in a row make a
 message; the check runs every five minutes.
 
 ### ui and history
@@ -358,6 +380,7 @@ Values outside these ranges are refused like any other mistake:
 | Setting | Accepted |
 |---|---|
 | `REMOTE_PORT` | 1 to 65535 |
+| `schedule.cron` | five fields, or an alias such as `@daily`; a date that comes |
 | `folders[].destination` | absolute; not another folder's, and not inside it |
 | `schedule.rsync_timeout` | 0 or more; 0 disables |
 | `schedule.unhealthy_after_hours` | 0 or more, or left out; 0 disables |

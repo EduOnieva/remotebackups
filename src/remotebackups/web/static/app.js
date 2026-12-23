@@ -27,6 +27,9 @@ let tailOnly = false;
 // lines keep the view pinned there, scrolled up they count into the "jump to bottom" pill
 let following = true;
 let unseenLines = 0;
+// Counts what the log panel was reset for, so an answer that comes in after another run was
+// picked is dropped instead of being added to that run's log
+let logShown = 0;
 // A run you clicked stays on screen when another run starts; the page follows a new run only
 // while it shows the latest one or a run started from here
 let pinned = false;
@@ -630,6 +633,7 @@ function onLogScroll() {
 }
 
 function resetLog(runId, startedAt, live = false) {
+  logShown++;
   pendingLines = [];
   hiddenLines = 0;
   tailOnly = false;
@@ -661,6 +665,7 @@ async function follow(runId, startedAt) {
   liveRun = runId;
   pinned = false;
   resetLog(runId, startedAt, true);
+  const shown = logShown;
   renderRuns();
   loadRunDetail(runId);
   // Only the tail of what is already written, then the stream from where the tail ended:
@@ -670,13 +675,13 @@ async function follow(runId, startedAt) {
     const response = await fetch(`/api/runs/${runId}/log?tail=${LOG_TAIL_BYTES}`);
     if (!response.ok) throw new Error(await response.text());
     const text = await response.text();
-    if (liveRun !== runId) return;
+    if (shown !== logShown) return;
     tailOnly = Number(response.headers.get("X-Log-Start")) > 0;
     start = Number(response.headers.get("X-Log-Offset"));
     text.split("\n").filter((l, i, a) => l || i < a.length - 1).forEach(appendLine);
     flushLines();
   } catch (e) { report(e); }
-  if (liveRun !== runId || selectedRun !== runId) return;
+  if (shown !== logShown) return;
   stream = new EventSource(`/api/runs/${runId}/log/stream?start=${start}`);
   stream.addEventListener("line", (e) => appendLine(e.data));
   stream.addEventListener("end", () => { closeStream(); flushLines(); setLogTitle(runId, startedAt); loadRunDetail(runId); loadRuns(); loadStatus(); });
@@ -691,12 +696,14 @@ async function showRun(runId) {
   selectedRun = runId;
   renderRuns();
   resetLog(runId, run ? run.started_at : null);
+  const shown = logShown;
   loadRunDetail(runId);
   try {
     // Only the end of a finished log is shown; the full file is one click away
     const response = await fetch(`/api/runs/${runId}/log?tail=${LOG_TAIL_BYTES}`);
     if (!response.ok) throw new Error(await response.text());
     const text = await response.text();
+    if (shown !== logShown) return;
     tailOnly = Number(response.headers.get("X-Log-Start")) > 0;
     text.split("\n").filter((l, i, a) => l || i < a.length - 1).forEach(appendLine);
     flushLines();

@@ -19,7 +19,7 @@ from typing import Any
 import yaml
 
 from remotebackups.config.env import EnvSettings
-from remotebackups.config.loader import config_from_text, decoded, split_homes
+from remotebackups.config.loader import config_from_text, decoded, file_content, split_homes
 from remotebackups.config.schema import Config
 from remotebackups.paths import ConfigPaths
 
@@ -102,7 +102,7 @@ class SettingsEditor:
         return self._state(new_content, after), changed
 
     def _content(self) -> bytes:
-        return self._file.read_bytes() if self._file.exists() else b""
+        return file_content(self._file)
 
     def _check(self, text: str) -> Config:
         return config_from_text(text, self._env, str(self._file))

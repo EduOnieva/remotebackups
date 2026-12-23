@@ -94,9 +94,10 @@ async def start(request: Request) -> RedirectResponse:
     settings, client = _settings(request)
     try:
         metadata = await client.load_server_metadata()
-        if any(
-            a.startswith("HS") for a in metadata.get("id_token_signing_alg_values_supported", [])
-        ):
+        algorithms = metadata.get("id_token_signing_alg_values_supported") or []
+        # Only when there is nothing else: a provider may offer it beside its real keys, and
+        # Authlib takes a token from those keys alone
+        if algorithms and all(a.startswith("HS") for a in algorithms):
             return _refuse("key", "the provider signs ID tokens with the client secret (HS256)")
         redirect: RedirectResponse = await client.authorize_redirect(request, settings.redirect_uri)
     except OAuthError as exc:
@@ -113,7 +114,9 @@ async def callback(request: Request) -> RedirectResponse:
     try:
         token = await client.authorize_access_token(request)
     except OAuthError as exc:
-        return _refuse("refused", f"{exc.error}: {exc.description}")
+        # A token signed with the client secret, by a provider that has real keys as well
+        problem = "key" if exc.error == "invalid_key_type" else "refused"
+        return _refuse(problem, f"{exc.error}: {exc.description}")
     except Exception as exc:  # the token or key request failed
         return _refuse("provider", f"{type(exc).__name__}: {exc}")
     claims = token.get("userinfo")
@@ -126,7 +129,11 @@ async def callback(request: Request) -> RedirectResponse:
         or claims.get("email")
         or claims["sub"]
     )
-    if settings.group is not None and settings.group not in (claims.get("groups") or []):
+    groups = claims.get("groups") or []
+    if isinstance(groups, str):
+        # One name and not a list: `in` on a text would also find a part of another name
+        groups = [groups]
+    if settings.group is not None and settings.group not in groups:
         return _refuse("group", f"not a member of group {settings.group}", name)
     now: float = request.app.state.now()
     request.session.clear()
