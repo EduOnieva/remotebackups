@@ -520,6 +520,7 @@ def test_the_settings_card_changes_the_file_and_keeps_the_one_before(
     expect(page.locator("#set-excludes")).to_have_value(re.compile(r"lost\+found"))
     page.locator("#set-cron").fill("0 4 * * *")
     page.locator("#set-unhealthy").fill("26")
+    page.locator("#set-extra").fill("--bwlimit=20m\n--info=progress2")
     page.locator("#set-aliases").fill("tank = disk-0")
     page.locator("#set-dark").uncheck()
     page.locator("#settings-save").click()
@@ -528,6 +529,7 @@ def test_the_settings_card_changes_the_file_and_keeps_the_one_before(
     config = load_config(paths, EnvSettings())
     assert config.schedule.cron == "0 4 * * *"
     assert config.schedule.unhealthy_after_hours == 26
+    assert config.rsync.extra_options == ["--bwlimit=20m", "--info=progress2"]
     assert config.truenas.pool_aliases == {"tank": "disk-0"}
     assert config.ui.dark_theme is False
     assert [f.name for f in config.folders] == ["docs", "photos"], "the folders were not touched"
@@ -847,29 +849,3 @@ def test_on_a_narrow_phone_the_settings_and_the_folder_dialog_fit_the_screen(
     page.locator("#folder-add").click()
     expect(page.locator("#folder-dialog")).to_be_visible()
     assert overflow("#folder-dialog, #folder-dialog *") <= 0
-
-
-def test_the_rsync_options_are_shown_and_cannot_be_typed_into(
-    page: Page, editing_server: str, paths: ConfigPaths
-) -> None:
-    """An option can make rsync print any file the container reaches into a run's log."""
-    by_hand = paths.config_file.read_text() + "rsync: {extra_options: ['--bwlimit=20m']}\n"
-    paths.config_file.write_text(by_hand)
-    log_in(page, editing_server)
-    page.locator("#settings-card summary").click()
-
-    expect(page.locator("#set-extra")).to_have_value("--bwlimit=20m")
-    expect(page.locator("#set-options")).to_have_value(re.compile(r"^-a\n"))
-    for field in ("#set-options", "#set-extra"):
-        expect(page.locator(field)).not_to_be_editable()
-    # Another change is saved, and the option written by hand is still there after it
-    page.locator("#set-name").fill("server-a")
-    page.locator("#settings-save").click()
-    expect(page.locator("#toast")).to_have_text("Settings saved. It counts from the next run.")
-    config = load_config(paths, EnvSettings())
-    assert (config.notify.name, config.rsync.extra_options) == ("server-a", ["--bwlimit=20m"])
-
-    page.locator("#folders-card summary").click()
-    page.locator("#folder-add").click()
-    expect(page.locator("#folder-dialog")).to_be_visible()
-    expect(page.locator("#fol-extra")).not_to_be_editable()

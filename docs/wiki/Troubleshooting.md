@@ -284,12 +284,6 @@ fields you touched, so what the other person changed stays. A script that calls
 `PUT /api/settings` reads the same refusal as `config.yaml changed since this form was
 loaded, so nothing was saved; load the settings again and repeat your change`.
 
-**`rsync.extra_options: rsync options are not changed from the page, since an option can read and write other files; edit config.yaml by hand`** (422)
-A save would have changed `rsync.options`, `rsync.extra_options` or a folder's
-`extra_options`. The page shows these and does not change them; [[Configuration]] says why.
-The same line for a folder you renamed means that the folder has options of its own: rename
-it in the file.
-
 **`config.yaml was not written: Permission denied: ...; the folder mounted at /config must belong to root`** (500)
 The folder mounted at `/config` does not belong to root, so root in the container, which has
 no capability to write another user's files, cannot write into it. The line of the start

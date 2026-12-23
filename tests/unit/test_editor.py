@@ -278,34 +278,6 @@ WITH_OPTIONS = BY_HAND.replace(
 )
 
 
-def test_the_page_cannot_change_an_rsync_option(editor: SettingsEditor, paths: ConfigPaths) -> None:
-    """An option can make rsync print or write any file the container reaches, and run a
-    command on the destination: that is more than the page's login is worth."""
-    paths.config_file.write_text(WITH_OPTIONS)
-    state = editor.read()
-    state.values["rsync"]["options"] = ["-a"]
-    state.values["rsync"]["extra_options"] = ["--files-from=/run/secrets/ssh_key"]
-    state.values["folders"][0]["extra_options"] = ["--rsync-path=sh -c id;rsync"]
-    state.values["folders"][1]["extra_options"] = []
-    state.values["folders"].append(
-        {"source": "/data/music", "destination": "/mnt/backup/music", "extra_options": ["-H"]}
-    )
-
-    with pytest.raises(ConfigError) as refused:
-        editor.save(state.base, state.values)
-
-    why = "rsync options are not changed from the page, since an option can read and write other"
-    assert [problem.split(": ")[0] for problem in refused.value.problems] == [
-        "rsync.options",
-        "rsync.extra_options",
-        "folders[docs].extra_options",
-        "folders[photos].extra_options",
-        "folders[music].extra_options",
-    ]
-    assert all(why in problem for problem in refused.value.problems)
-    assert paths.config_file.read_text() == WITH_OPTIONS
-
-
 def test_options_written_by_hand_stay_through_a_save_of_something_else(
     editor: SettingsEditor, paths: ConfigPaths
 ) -> None:
@@ -319,18 +291,6 @@ def test_options_written_by_hand_stay_through_a_save_of_something_else(
     assert changed == ["ui.clock", "folders[photos].excludes"]
     photos = load_config(paths, EnvSettings()).folders[1]
     assert (photos.extra_options, photos.excludes) == (["--bwlimit=4000"], ["*.raw"])
-
-
-def test_a_folder_with_options_cannot_be_renamed_from_the_page(
-    editor: SettingsEditor, paths: ConfigPaths
-) -> None:
-    """A folder is known by its name, so under a new name the options would count as new."""
-    paths.config_file.write_text(WITH_OPTIONS)
-    state = editor.read()
-    state.values["folders"][1]["name"] = "pictures"
-
-    with pytest.raises(ConfigError, match=r"folders\[pictures\]\.extra_options: rsync options"):
-        editor.save(state.base, state.values)
 
 
 def test_an_edit_by_hand_that_lands_during_a_save_is_not_written_over(

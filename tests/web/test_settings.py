@@ -199,21 +199,3 @@ async def test_a_folder_that_cannot_be_written_answers_with_the_reason(
     assert paths.config_file.read_text() == FILE
     assert "Settings not saved: user=- via=token reason=Permission denied: " in caplog.text
     assert not list(paths.config_dir.glob(".*.tmp"))
-
-
-async def test_a_save_that_changes_an_rsync_option_is_refused_whoever_sends_it(
-    http: AsyncClient, paths: ConfigPaths
-) -> None:
-    loaded = (await http.get("/api/settings", headers=PERSON)).json()
-    loaded["values"]["rsync"]["extra_options"] = ["--files-from=/run/secrets/ssh_key"]
-
-    refused = await http.put(
-        "/api/settings", headers=PERSON, json={"base": loaded["base"], "values": loaded["values"]}
-    )
-
-    assert refused.status_code == 422
-    assert refused.json()["problems"] == [
-        "rsync.extra_options: rsync options are not changed from the page, since an option can "
-        "read and write other files; edit config.yaml by hand"
-    ]
-    assert paths.config_file.read_text() == FILE

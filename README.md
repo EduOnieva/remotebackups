@@ -29,8 +29,8 @@ through Tailscale, or a machine on your LAN.
   Authentik set, the page sends you there to sign in and shows who is in. A read-only token
   lets a dashboard card read the status and nothing else.
 - **Settings from the browser.** Optional, and only behind a login: the page changes
-  `config.yaml`, the schedule, the excludes and the folder entries, with the same check as
-  at start. The file stays the one source, so it can still be edited by hand.
+  `config.yaml`, the schedule, the rsync options and the folder entries, with the same check
+  as at start. The file stays the one source, so it can still be edited by hand.
 - **Safe defaults.** Key authentication, host keys pinned on first use, rsync and ssh never
   see the application's secrets, and `--delete` is never part of a scheduled run unless a
   folder asks for it with `mirror: true`. The compose
@@ -144,14 +144,14 @@ a pause is not what turned it off. Pausing is refused while a run is active, sin
 to the next one.
 
 With `WEB_EDIT_CONFIG=true` and a login set, the page also changes `config.yaml`. A
-**Settings** card holds the schedule, the excludes and the ownership mode, the pool names,
-the instance's name, the look of the page and the history; the Folders card gets **Add
-folder**, and **Edit** and **Remove** on every row. A save is checked exactly like the file
-at start, and a file that would be refused is not written; the file before a save is kept
-as `config.yaml.bak`. A save rewrites the file, so comments written into it by hand are
-lost. Two things are shown and cannot be changed from the page: what lives in the
-environment, the destination among it, and the rsync options, since an option can make
-rsync read and write other files.
+**Settings** card holds the schedule, the rsync options, the pool names, the instance's name,
+the look of the page and the history; the Folders card gets **Add folder**, and **Edit** and
+**Remove** on every row. A save is checked exactly like the file at start, and a file that
+would be refused is not written; the file before a save is kept as `config.yaml.bak`. A save
+rewrites the file, so comments written into it by hand are lost. What lives in the
+environment, the destination among it, is shown and cannot be changed from the page. Whoever
+may edit can do with the container what its rsync can: treat that login like a shell on it
+(the wiki's Networking page says why).
 
 ![The settings in the browser](https://raw.githubusercontent.com/EduOnieva/remotebackups/main/docs/screenshots/settings.png)
 

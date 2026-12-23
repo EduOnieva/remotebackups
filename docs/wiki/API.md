@@ -39,7 +39,7 @@ curl -X POST -H 'Content-Type: application/json' http://remotebackups:8080/api/r
 | `GET /api/runs/{id}/log/stream` | The log as Server-Sent Events from byte `start`, live while the run is going |
 | `DELETE /api/runs` | Delete all history. 204, or 409 while a run is active |
 | `GET /api/settings` | With `WEB_EDIT_CONFIG=true`: `{"base", "values", "environment"}`. `values` holds every key of `config.yaml` with defaults filled in, `environment` the other home with secrets masked, `base` a fingerprint of the file. 404 with the switch off, 403 for the read-only token, 503 while the file is invalid |
-| `PUT /api/settings` | Body `{"base": "...", "values": {...}}`: write `values` as the new `config.yaml`. Answers like the `GET`. 409 when the file changed since `base` was read, 422 with `"problems"` (the lines of the start) when the result would be refused or would change an rsync option, 500 with the reason when the file cannot be written; nothing is written in any of them |
+| `PUT /api/settings` | Body `{"base": "...", "values": {...}}`: write `values` as the new `config.yaml`. Answers like the `GET`. 409 when the file changed since `base` was read, 422 with `"problems"` (the lines of the start) when the result would be refused, 500 with the reason when the file cannot be written; nothing is written in any of them |
 | `GET /api/config` | The effective configuration, secrets masked: the keys of `config.yaml`, and `remote`, the TrueNAS connection and `notify.url` as the environment gives them |
 | `GET /api/truenas` | Pools (usage, health, scrub) and alerts as the TrueNAS card shows them, below |
 | `GET /api/pool_status` | The v1 shape for dashboards, below |

@@ -139,11 +139,10 @@
           <select id="set-ownership" data-key="rsync.ownership" data-kind="text">
             <option value="off">off</option><option value="preserve">preserve</option><option value="fake-super">fake-super</option>
           </select>
-          <label for="set-options">Options</label>
-          <textarea id="set-options" data-key="rsync.options" data-kind="list" rows="4" readonly></textarea>
-          <label for="set-extra">Extra options for every folder</label>
-          <textarea id="set-extra" data-key="rsync.extra_options" data-kind="list" rows="2" readonly></textarea>
-          <p class="small muted">The options are shown here and changed in config.yaml by hand: an rsync option can read and write other files, which is more than this page should be able to do.</p>
+          <label for="set-options">Options, one a line</label>
+          <textarea id="set-options" data-key="rsync.options" data-kind="list" rows="4"></textarea>
+          <label for="set-extra">Extra options for every folder, one a line</label>
+          <textarea id="set-extra" data-key="rsync.extra_options" data-kind="list" rows="2"></textarea>
           <label for="set-excludes">Excludes, one a line</label>
           <textarea id="set-excludes" data-key="rsync.excludes" data-kind="list" rows="4"></textarea>
         </fieldset>
@@ -197,8 +196,8 @@
         <input id="fol-name" data-key="name" data-kind="text" placeholder="empty: the last part of the source">
         <label for="fol-excludes">Excludes of this folder, one a line</label>
         <textarea id="fol-excludes" data-key="excludes" data-kind="list" rows="2"></textarea>
-        <label for="fol-extra">Extra options of this folder: shown here, changed in config.yaml by hand</label>
-        <textarea id="fol-extra" data-key="extra_options" data-kind="list" rows="2" readonly></textarea>
+        <label for="fol-extra">Extra options of this folder, one a line</label>
+        <textarea id="fol-extra" data-key="extra_options" data-kind="list" rows="2"></textarea>
         <label for="fol-ownership">Owners and groups</label>
         <select id="fol-ownership" data-key="ownership" data-kind="text-or-null">
           <option value="">as the rsync setting says</option><option value="off">off</option><option value="preserve">preserve</option><option value="fake-super">fake-super</option>

@@ -299,15 +299,8 @@ the sign-in the container refuses to start with it. Then a person who is signed 
 the provider or with the token, can change the file from the page. The read-only token
 never can.
 
-- **What can be changed:** every key of `config.yaml` but the rsync options. The Settings
-  card has the general ones; the Folders card has **Add folder**, and **Edit** and
-  **Remove** on every row.
-- **The rsync options are shown, not changed:** `rsync.options`, `rsync.extra_options` and
-  a folder's `extra_options`. An option can make rsync read or write any file the container
-  reaches, the key among them, or run a command on the destination, and that is more than a
-  login to the page should be worth. A save that would change one is refused; change them
-  in the file by hand. For the same reason a folder that has options of its own cannot be
-  renamed from the page.
+- **What can be changed:** every key of `config.yaml`. The Settings card has the general
+  ones; the Folders card has **Add folder**, and **Edit** and **Remove** on every row.
 - **What cannot:** anything that lives in the environment. The destination, the TrueNAS
   connection, the webhook's address and `ALLOW_DELETE` are shown in the card, secrets as
   stars, and have no field. A save that carries one of their keys is refused.
@@ -339,8 +332,9 @@ never can.
 - **The log names every save:** `Settings saved: user=alex via=provider
   changed=schedule.cron, folders[documents].mirror`. Names of what changed, never a value.
 
-Whoever may edit decides which paths are copied and which folders mirror, so this login is
-worth more than the one that only starts runs. [[Networking]] says what that means.
+Whoever may edit decides which paths are copied, which folders mirror and which options
+rsync gets, so this login is worth much more than the one that only starts runs: about as
+much as a shell in the container. [[Networking]] says what that means.
 
 ### Limits
 

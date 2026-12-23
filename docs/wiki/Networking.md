@@ -81,15 +81,18 @@ login page:
   `FILE__WEB_TOKEN` so it is not in `docker inspect`. Changing it logs every browser out.
 
 With `WEB_EDIT_CONFIG=true` the page can also change `config.yaml` ([[Configuration]]), and
-then a login is worth more: whoever holds it can point a folder entry at any path the
+then a login is worth much more: whoever holds it can point a folder entry at any path the
 container can read, and with `mirror: true` can replace what a destination folder holds.
-Four things keep that inside bounds. It is off unless switched on, and refused without a
-login. The destination, its keys and the webhook live in the environment, which the page
-cannot change, so nothing can be sent elsewhere. The rsync options cannot be changed from
-the page either: an option could make rsync print a file's lines into a run's log, the key
-or a secret among them, or run a command on the destination. And `ALLOW_DELETE=false`, also
-in the environment, locks the instance against every deletion the tool itself would make,
-whatever the file says.
+It is off unless switched on, and refused without a login. The destination, its keys and
+the webhook live in the environment, which the page cannot change, and `ALLOW_DELETE=false`,
+also there, stops every deletion the tool itself would make.
+
+Those are guards against mistakes, not against a person who holds that login and means
+harm. The rsync options are among what the page changes, and an option can do what no
+setting should: `--files-from=` with the key's path makes a dry run print the key's lines
+into the run's log, and `--rsync-path=` runs a command on the destination. So count a login
+that may edit as a shell in the container, and give it only to people who could have that.
+A destination key limited with `rrsync` ([[Destinations]]) still holds against the second.
 
 ## Signing in with an OpenID Connect provider
 

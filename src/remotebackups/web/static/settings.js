@@ -5,7 +5,6 @@
 // folderRowExtras). Two rules keep a file that is also edited by hand safe. A save names the
 // file it was loaded from, so one that changed meanwhile is never written over. And a save
 // changes only the fields a person touched: every other key goes back as it was loaded.
-// The rsync options are shown read-only: the server refuses a save that changes one.
 
 let settings = null;       // { base, values, environment } as the API gave it last; null: not loaded
 let loadError = "";        // why it is not loaded
