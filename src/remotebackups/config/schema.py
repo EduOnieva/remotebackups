@@ -11,6 +11,7 @@ environment only; the loader refuses them in the file and fills them in from the
 import shlex
 from collections.abc import Iterable
 from enum import StrEnum
+from itertools import combinations
 from pathlib import PurePosixPath
 from typing import Any, Literal, Self
 
@@ -257,6 +258,21 @@ class FolderConfig(StrictModel):
         return self
 
 
+def _shared_place(one: FolderConfig, other: FolderConfig) -> str | None:
+    """How two folders reach into each other's backup, or None when they do not."""
+    a, b = (PurePosixPath(folder.destination).parts[1:] for folder in (one, other))
+    if a == b:
+        return f"folders '{one.name}' and '{other.name}' both go to {one.destination}"
+    inner, outer = (one, other) if len(a) > len(b) else (other, one)
+    shorter = min(len(a), len(b))
+    if a[:shorter] != b[:shorter]:
+        return None
+    return (
+        f"folder '{inner.name}' goes to {inner.destination}, inside {outer.destination}, the "
+        f"destination of folder '{outer.name}'"
+    )
+
+
 class TrueNASConfig(StrictModel):
     # The connection, from the environment only: TRUENAS_HOST, _API_KEY, _USERNAME, _VERIFY_TLS
     host: str | None = None
@@ -334,6 +350,14 @@ class Config(StrictModel):
                 raise ValueError(
                     f"folder '{folder.name}' has mirror: true, but this instance never deletes "
                     "(ALLOW_DELETE=false)"
+                )
+        # Disabled folders too: their backup is still there to lose
+        for one, other in combinations(self.folders, 2):
+            clash = _shared_place(one, other)
+            if clash is not None:
+                raise ValueError(
+                    f"{clash}: give each folder a destination of its own, or deleting for one "
+                    "would delete the backup of the other"
                 )
         if self.enabled_folders:
             missing = [

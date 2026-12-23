@@ -195,6 +195,15 @@ flags, the excludes (global, then the folder's), `rsync.extra_options`, then the
 `..`. Both get a trailing slash on the command line, so the folder's contents land in the
 destination, not the folder itself.
 
+Every folder needs a `destination` of its own: not the same as another folder's, and not
+inside it. Beside each other is fine, `/mnt/backup/documents` and `/mnt/backup/photos`. With
+`/mnt/backup` and `/mnt/backup/photos`, a run of the first folder that deletes, by `mirror:
+true` or by the `--delete` toggle, would find `photos` missing in its own source and delete
+that backup. So such a pair is refused at start and when the page saves, also when one of
+the two is disabled, since its backup is still there. Another machine that writes to the same
+destination is not in this file, so nothing here can see it: [[Destinations]] says how to
+keep them apart.
+
 A space or any other sign in a `destination` is safe: rsync hands the path to the
 destination as one path. Three signs are the exception, `*`, `?` and `[`: the destination's
 shell reads them as wildcards, as it does for any rsync. For a folder whose path has one,
@@ -349,6 +358,7 @@ Values outside these ranges are refused like any other mistake:
 | Setting | Accepted |
 |---|---|
 | `REMOTE_PORT` | 1 to 65535 |
+| `folders[].destination` | absolute; not another folder's, and not inside it |
 | `schedule.rsync_timeout` | 0 or more; 0 disables |
 | `schedule.unhealthy_after_hours` | 0 or more, or left out; 0 disables |
 | `truenas.cache_seconds` | 0 or more |

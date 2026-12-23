@@ -235,6 +235,51 @@ class TestConfig:
         with pytest.raises(ValidationError, match="'docs' is used more than once"):
             Config(remote=remote(), folders=[folder(), folder(destination="/mnt/other")])
 
+    @pytest.mark.parametrize(
+        ("docs", "photos"),
+        [
+            ("/mnt/backup/docs", "/mnt/backup/photos"),
+            ("/mnt/backup/photos-old", "/mnt/backup/photos"),
+        ],
+    )
+    def test_destinations_beside_each_other_are_fine(self, docs: str, photos: str) -> None:
+        both = [folder(destination=docs), folder(source="/data/photos", destination=photos)]
+        assert len(Config(remote=remote(), folders=both).folders) == 2
+
+    @pytest.mark.parametrize(
+        ("docs", "photos", "said"),
+        [
+            (
+                "/mnt/backup",
+                "/mnt/backup/photos",
+                "folder 'photos' goes to /mnt/backup/photos, inside /mnt/backup, the "
+                "destination of folder 'docs'",
+            ),
+            (
+                "/mnt/backup/all/docs",
+                "/mnt/backup/all/",
+                "folder 'docs' goes to /mnt/backup/all/docs, inside /mnt/backup/all, the "
+                "destination of folder 'photos'",
+            ),
+            ("/", "/mnt/b", "folder 'photos' goes to /mnt/b, inside /, the destination of folder"),
+            ("/mnt/x", "//mnt//x", "folders 'docs' and 'photos' both go to /mnt/x"),
+        ],
+    )
+    def test_a_destination_shared_with_or_inside_anothers_is_rejected(
+        self, docs: str, photos: str, said: str
+    ) -> None:
+        """A run of the outer folder that deletes would take the inner backup away."""
+        both = [folder(destination=docs), folder(source="/data/photos", destination=photos)]
+        with pytest.raises(ValidationError) as refused:
+            Config(remote=remote(), folders=both)
+        assert said in str(refused.value)
+        assert "give each folder a destination of its own" in str(refused.value)
+
+    def test_a_disabled_folders_backup_counts_as_well(self) -> None:
+        inner = folder(source="/data/photos", destination="/mnt/backup/docs/photos", enabled=False)
+        with pytest.raises(ValidationError, match=r"inside /mnt/backup/docs, the destination of"):
+            Config(remote=remote(), folders=[folder(mirror=True), inner])
+
     def test_complete_config(self) -> None:
         parsed = Config(
             remote=remote(),

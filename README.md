@@ -232,7 +232,7 @@ rsync:
   excludes: ["*.Trash*", "lost+found", "System Volume Information", ".DS_Store", "Thumbs.db", "desktop.ini", ".venv"]
 folders:
   - source: /data/documents          # path inside the container
-    destination: /mnt/backup/documents
+    destination: /mnt/backup/documents  # its own place, not inside another folder's
     name: documents                  # optional; defaults to the last part of source
     excludes: ["*.tmp"]              # added to rsync.excludes
     extra_options: []

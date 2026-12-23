@@ -849,3 +849,21 @@ def test_on_a_narrow_phone_the_settings_and_the_folder_dialog_fit_the_screen(
     page.locator("#folder-add").click()
     expect(page.locator("#folder-dialog")).to_be_visible()
     assert overflow("#folder-dialog, #folder-dialog *") <= 0
+
+
+def test_a_destination_inside_another_folders_is_refused_in_the_dialog(
+    page: Page, editing_server: str, paths: ConfigPaths
+) -> None:
+    by_hand = paths.config_file.read_text()
+    log_in(page, editing_server)
+    page.locator("#folders-card summary").click()
+    page.locator("#folder-add").click()
+    page.locator("#fol-source").fill("/data/scans")
+    page.locator("#fol-destination").fill("/mnt/backup/docs/scans")
+    page.locator("#folder-save").click()
+
+    expect(page.locator("#folder-problems li")).to_contain_text(
+        "folder 'scans' goes to /mnt/backup/docs/scans, inside /mnt/backup/docs, the destination "
+        "of folder 'docs'"
+    )
+    assert paths.config_file.read_text() == by_hand

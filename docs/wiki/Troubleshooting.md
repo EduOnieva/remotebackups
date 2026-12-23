@@ -49,6 +49,13 @@ under the key the line names, and take the variable out of the compose file. An 
 `TRUENAS_ENABLED` stops the start the same way, though it has no key to move to: the card
 is on when `TRUENAS_API_KEY` is set, so only take the variable out.
 
+**`config: folder 'photos' goes to /mnt/backup/photos, inside /mnt/backup, the destination of folder 'all': give each folder a destination of its own, ...`**
+Two folders would share a place at the destination, or one would lie inside the other
+(`folders ... both go to ...` is the same). A run of the outer one that deletes would take
+the inner backup away. Give one of them another `destination`. To keep what is there from
+being copied again, move it on the destination first, then change the file. A disabled
+folder counts too; take its entry out if its backup is no longer wanted.
+
 **`rsync.options: '--delete' is decided per run and cannot be set here`**
 `--delete`, `--dry-run` and `--timeout` (and any flag starting with them) are chosen per run,
 so `rsync.options`, `rsync.extra_options` and a folder's `extra_options` refuse them, as do their other spellings `--del` and `-n` (also inside a

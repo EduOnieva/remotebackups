@@ -4,6 +4,22 @@ Anything with `sshd` and `rsync` can receive the backups. The destination user n
 public key in its `authorized_keys` and write permission on every destination folder; it
 does not need to be root, and it is better when it is not.
 
+## A place of its own for every folder and every machine
+
+Two folders whose backups lie in the same place, or one inside the other, delete each
+other's files as soon as one of them runs with `--delete` or is a mirror. Within one
+`config.yaml` such a pair is refused. The tool cannot see what other machines do, so with
+several of them give each its own top folder on the destination:
+
+```
+/mnt/tank/backup/machine-a/documents
+/mnt/tank/backup/machine-a/photos
+/mnt/tank/backup/machine-b/documents
+```
+
+A key that is limited to its machine's folder makes sure of it: see *Limiting the key with
+rrsync* below.
+
 ## Why the user is not root, and what that means
 
 A user that is not root cannot give the files it writes another owner: rsync's manual says
