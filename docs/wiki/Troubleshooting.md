@@ -278,10 +278,12 @@ has read the file again: the fields you had changed are kept as you typed them, 
 others now show the file as it is. Look at them and save again. A save writes only the
 fields you touched, so what the other person changed stays.
 
-**`config.yaml was not written: cannot write ... (Permission denied)`** (500)
+**`config.yaml was not written: Permission denied: ...; the folder mounted at /config must belong to root`** (500)
 The folder mounted at `/config` does not belong to root, so root in the container, which has
 no capability to write another user's files, cannot write into it. The line of the start
-that fixes it is in [[Installation]]: `sudo chown root: config`.
+that fixes it is in [[Installation]]: `sudo chown root: config`. With another reason after
+the colon, such as `No space left on device`, the message is the system's own word for why
+the write failed. `config.yaml` is as it was in every case.
 
 **My comments in `config.yaml` are gone**
 A save from the page rewrites the file. The file as it was before the last save is beside

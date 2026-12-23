@@ -350,7 +350,10 @@ Linux host.
   `config/ssh/known_hosts`.
 - **Updating.** `docker compose pull && docker compose up -d`; it cancels a run in progress,
   so an automatic updater should wait until `/api/status` says `idle` (the wiki's Operations
-  page has the line). Image tags follow the
+  page has the line). Moving from 2.x to 3.0 is not a plain update: settings moved between
+  the compose file and `config.yaml`, and the container refuses to start until they are in
+  place. The [changelog](https://github.com/EduOnieva/remotebackups/blob/main/CHANGELOG.md)'s
+  3.0 section lists every one, and each refusal line names its fix. Image tags follow the
   branches: `latest` is `main`, which moves at releases; `2.11` pins a release and `2` its
   newest; `develop` is the `develop` branch, where changes land first. On Docker Hub
   (`eduonieva/remotebackups`) and GHCR (`ghcr.io/eduonieva/remotebackups`), for amd64 and arm64.

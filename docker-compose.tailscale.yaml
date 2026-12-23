@@ -73,11 +73,16 @@ services:
       # The schedule, the rsync options and the folders are not variables: they are in
       # ./config/config.yaml. Here goes whom the container talks to, and with which keys
       # - FILE__TRUENAS_API_KEY=/run/secrets/truenas_key   # the TrueNAS card is on when a key is set
-      # Sign in with an OpenID Connect provider such as Authentik (wiki: Networking); all four together
+      # - ALLOW_DELETE=false              # lock: this instance never deletes at the destination
+      # Sign in with an OpenID Connect provider such as Authentik (wiki: Networking). All four
+      # together; the secret as a file. WEB_READ_TOKEN is for a dashboard card: it reads the status
       # - OIDC_ISSUER=https://auth.example.net/application/o/remotebackups/
       # - OIDC_CLIENT_ID=remotebackups
       # - FILE__OIDC_CLIENT_SECRET=/run/secrets/oidc_client_secret
       # - WEB_PUBLIC_URL=https://remotebackups.your-tailnet.ts.net
+      # - FILE__WEB_TOKEN=/run/secrets/web_token            # the way in when the provider is down
+      # - FILE__WEB_READ_TOKEN=/run/secrets/web_read_token
+      # - WEB_EDIT_CONFIG=true            # the page may change config.yaml; only behind a login
     logging:
       driver: json-file
       options:

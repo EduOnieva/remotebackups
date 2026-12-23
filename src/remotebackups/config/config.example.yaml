@@ -34,6 +34,7 @@ folders: []
 #    name: documents           # optional: defaults to the last part of source; must be unique
 #    excludes: ["*.tmp"]       # added to rsync.excludes for this folder
 #    extra_options: []
+#    ownership: fake-super     # for this folder alone; left out, it follows rsync.ownership
 #    allow_delete: true        # false: the --delete toggle skips this folder
 #    mirror: false             # true: --delete on every run of this folder, the scheduled ones too
 #    enabled: true             # false keeps it listed but skipped; the UI can also pause a folder until restart

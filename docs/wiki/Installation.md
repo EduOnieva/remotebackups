@@ -87,6 +87,15 @@ services:
       # - FILE__TRUENAS_API_KEY=/run/secrets/truenas_key   # the TrueNAS card is on when a key is set
       # - SSH_PASSWORD=                   # password auth instead of a key (not recommended)
       # - ALLOW_DELETE=false              # lock: this instance never deletes at the destination
+      # Sign in with an OpenID Connect provider such as Authentik (wiki: Networking). All four
+      # together; the secret as a file. WEB_READ_TOKEN is for a dashboard card: it reads the status
+      # - OIDC_ISSUER=https://auth.example.net/application/o/remotebackups/
+      # - OIDC_CLIENT_ID=remotebackups
+      # - FILE__OIDC_CLIENT_SECRET=/run/secrets/oidc_client_secret
+      # - WEB_PUBLIC_URL=https://backups.example.net
+      # - FILE__WEB_TOKEN=/run/secrets/web_token            # the way in when the provider is down
+      # - FILE__WEB_READ_TOKEN=/run/secrets/web_read_token
+      # - WEB_EDIT_CONFIG=true            # the page may change config.yaml; only behind a login
     logging:
       driver: json-file
       options:
@@ -164,7 +173,8 @@ sudo chown root: config && sudo chown -R root: config/runs config/ssh
 ```
 
 `config.yaml` itself may stay yours, so you can edit it without `sudo`: the container only
-reads it. When the folder is not root's the container does not start; its log names the
+reads it. The one exception is `WEB_EDIT_CONFIG=true`: a save from the page replaces the file
+with one that belongs to root ([[Configuration]]). When the folder is not root's the container does not start; its log names the
 folder and this same line.
 
 ## Image tags
@@ -185,6 +195,11 @@ Updating is `docker compose pull && docker compose up -d`; it cancels a run in p
 see [[Operations]] before you let an automatic updater do it. Nothing in `/config` is rewritten
 on upgrade: `remotebackups print-example-config` prints the current template so you can see
 new keys, and every new key has a default.
+
+Moving from 2.x to 3.0 is not a plain update: settings moved between the compose file and
+`config.yaml`, and the container refuses to start until they are in place. The
+[changelog](https://github.com/EduOnieva/remotebackups/blob/main/CHANGELOG.md)'s 3.0 section
+lists every one, each refusal line names its fix, and [[Troubleshooting]] explains the lines.
 
 ## First start
 
