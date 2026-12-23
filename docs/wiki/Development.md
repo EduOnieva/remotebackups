@@ -162,10 +162,11 @@ image. When that last merge does not go through by itself, the run says so, and 
 by hand.
 
 - **What a patch is** is read from Dependabot's commit message by
-  `scripts/only_patch_updates.py`, which says no to whatever is unclear. For a package the
-  project names itself, Dependabot states the kind of update. For a package that only
-  another package asks for, it does not: there the two versions in the message decide, and
-  only a plain three-part version whose last part grew counts.
+  `scripts/only_patch_updates.py`, which says no to whatever is unclear. An entry that states
+  its kind of update is judged by that. One that does not, as for a package that only
+  another package asks for, is judged by the two versions the message gives for it, and
+  only a plain three-part version whose last part grew counts. The script and its tests are
+  the same as in the repository pdftunnel.
 - **It needs two settings of the repository:** *Dependabot alerts* and *Dependabot security
   updates*. Without them no such pull request is ever opened, and the workflow does nothing.
 - **A fix that comes as a minor or a major update is not merged:** its pull request stays
