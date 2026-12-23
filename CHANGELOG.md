@@ -19,7 +19,7 @@
 - Files that vanish while they are copied (rsync's exit 24) no longer fail a folder. The folder is tried once more at once; a clean second try is `ok`. If files vanish again, the folder ends with the new status `warning`, its line in the log is a warning, and the run still counts as completed: `run-once` exits 0, `sync_errors` stays 0, and no message is sent for a run whose only blemish is a warning. Run summaries in the API carry `folders_warned`, and the page shows such a folder in amber. Before, a download folder or a mail store that changed during the copy made the run end "with errors" every night.
 - Every line of a run's log that belongs to a folder starts with the folder's name and ` | `, the tool's own lines and rsync's alike, so a line says which folder it is about and `grep '^documents | '` picks one folder out. The lines of the run itself, its start and its end, carry no name. The name's bytes count toward `history.max_log_bytes`.
 - Dependabot sends a major update as a pull request of its own, so a breaking update is never one line among five; minor and patch updates of one kind still come together.
-- Dependabot's updates: fastapi 0.165.2 and uvicorn 0.56.0 in the image, uv 0.13.13 in the build, and newer type stubs for the tests.
+- Dependabot's updates: fastapi 0.166.0 and uvicorn 0.56.0 in the image, uv 0.13.13 in the build, and newer type stubs for the tests.
 - The integration stack runs the container as the example compose files do: read-only, the runtime folder in memory, and `DAC_READ_SEARCH` as its one capability. A change that writes outside `/config`, or needs another capability, now fails in the tests instead of on a server.
 
 ### Removed
