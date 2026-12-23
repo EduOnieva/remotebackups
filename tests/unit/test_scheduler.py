@@ -265,7 +265,7 @@ async def test_copies_follow_the_schedule_two_hours_after_a_run_was_due(
     assert stopped(scheduler, last_good=FIRST_DUE) is None, "26 hours for a nightly schedule"
     clock.current = FIRST_DUE + timedelta(hours=26, minutes=1)
     assert stopped(scheduler, last_good=FIRST_DUE) == (
-        "the copies have stopped: the last good run started 2026-10-30 01:30"
+        "the copies have stopped: the last good run ended 2026-10-30 01:30"
     )
     assert stopped(scheduler, last_good=FIRST_DUE, run_active=True) is None, "it is copying now"
     # A good run by hand after the missed one makes it well again: the next scheduled run
@@ -305,7 +305,7 @@ async def test_a_container_that_has_not_reached_its_first_scheduled_run_is_healt
     # The first run came due and nothing good came of it
     clock.current = FIRST_DUE + timedelta(minutes=1)
     assert stopped(scheduler, last_good=long_ago) == (
-        "the copies have stopped: the last good run started 2026-10-20 14:00"
+        "the copies have stopped: the last good run ended 2026-10-20 14:00"
     )
     # With no good run at all, the time counts from the start of the service
     assert stopped(scheduler, last_good=None) is None

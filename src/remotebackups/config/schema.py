@@ -95,7 +95,7 @@ class ScheduleConfig(StrictModel):
     cron: str | None = "30 2 * * 1"
     rsync_timeout: int = Field(3600, ge=0)
     # When /healthz says the copies have stopped: None follows the schedule, a number is that
-    # many hours since the last good run started, 0 never (scheduler.py)
+    # many hours since the last good run ended, 0 never (scheduler.py)
     unhealthy_after_hours: int | None = Field(None, ge=0)
 
     @field_validator("cron", mode="before")

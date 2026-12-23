@@ -267,8 +267,10 @@ class Application:
         good = self.history.last_good()
         # Remembered here, so that clearing the history or pruning old runs takes the record
         # away without making a healthy instance look stopped
-        if good is not None and (self._last_good is None or good.started_at > self._last_good):
-            self._last_good = good.started_at
+        # Its end, not its start: a copy that takes days and ends well is a good copy today
+        ended = (good.finished_at or good.started_at) if good is not None else None
+        if ended is not None and (self._last_good is None or ended > self._last_good):
+            self._last_good = ended
         return self.scheduler.copies_stopped(
             started_at=self.started_at,
             run_active=self.engine.current is not None,

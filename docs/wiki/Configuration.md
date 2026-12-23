@@ -154,9 +154,9 @@ A scheduled run that finds another run active is skipped with a warning, never q
 hold a run forever. Manual runs are left alone, since someone is watching them.
 
 `unhealthy_after_hours` decides when the container turns unhealthy because the copies have
-stopped. Left out, it follows the schedule: two hours after a scheduled run was due and no
-good run has started since the one before it, which is 26 hours for a nightly schedule. A
-number is that many hours since the last good run started, whatever the schedule. `0`
+stopped. Left out, it follows the schedule: two hours after a scheduled run was due, unless
+a good run has ended since then, which is about 26 hours for a nightly schedule. A number
+is that many hours since the last good run ended, whatever the schedule. `0`
 switches the check off. [[Operations]] says what counts as a good run and what is not
 judged.
 

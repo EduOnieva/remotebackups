@@ -145,7 +145,8 @@ async def test_health_asks_the_scheduler_whether_the_copies_have_stopped(
         trigger=RunTrigger.MANUAL,
         delete=False,
         dry_run=False,
-        started_at=clock.now() - timedelta(minutes=5),
+        # A long one: it began before the judging did, and what counts is that it ended now
+        started_at=clock.now() - timedelta(days=3),
         finished_at=clock.now(),
         outcome=RunOutcome.COMPLETED,
     )

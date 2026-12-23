@@ -148,7 +148,7 @@ class CronScheduler:
     ) -> str | None:
         """Why the copies count as stopped, for /healthz; None while they do not.
 
-        `last_good` is when the newest good run started, `started_at` when this service did.
+        `last_good` is when the newest good run ended, `started_at` when this service started.
         Not judged: an instance without a schedule, one that has not reached its first
         scheduled run since it started, and one that is copying right now.
         """
@@ -169,7 +169,7 @@ class CronScheduler:
         if now <= deadline:
             return None
         when = f"{since.astimezone(self._tz):%Y-%m-%d %H:%M}"
-        what = f"the last good run started {when}" if last_good else f"no good run since {when}"
+        what = f"the last good run ended {when}" if last_good else f"no good run since {when}"
         if self._config_problem is not None:
             what += "; config.yaml is invalid, so no scheduled run starts"
         elif self._not_started is not None and self._paused:

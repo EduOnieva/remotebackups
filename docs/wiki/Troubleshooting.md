@@ -304,7 +304,7 @@ comments. Copy it somewhere if you want to keep it: the next save replaces it.
 
 ## Health
 
-**The container is unhealthy; `/healthz` says `the copies have stopped: the last good run started ...`**
+**The container is unhealthy; `/healthz` says `the copies have stopped: the last good run ended ...`**
 A scheduled run did not end well in time: it failed, it ended with errors, or it never
 started. The Runs card says which; the rest of the reason names a paused schedule or an
 invalid `config.yaml`. The container is healthy again after the next good run, one started

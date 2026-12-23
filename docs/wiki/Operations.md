@@ -279,10 +279,11 @@ scheduler loop has died, or **the copies have stopped**.
 
 The copies have stopped when a scheduled run did not end well in time. By default the time
 follows the schedule: the container turns unhealthy two hours after a scheduled run was due,
-if no good run has started since the scheduled run before it. For a nightly schedule that
-is 26 hours after the last good run started; for the weekly default, a week and two hours.
+unless a good run has ended since that moment. For a nightly schedule that is about 26 hours
+after the last good run; for the weekly default, a week and two hours.
 `schedule.unhealthy_after_hours` in `config.yaml` replaces that with a fixed number of hours
-since the last good run started, and `0` switches the check off.
+since the last good run ended, and `0` switches the check off. The time counts from the end
+of a run, so a first copy that takes days and ends well is a good copy on the day it ends.
 
 - **A good run** is a real run, not a dry run, that completed with no failed folder.
   Warnings do not count against it. A stopped or an aborted run is not a good one. A run
@@ -295,7 +296,7 @@ since the last good run started, and `0` switches the check off.
   `config.yaml` that was edited into an invalid state: no scheduled run starts, and the
   reason says so.
 - **The reason is in the answer:** `{"status": "degraded", "reasons": ["the copies have
-  stopped: the last good run started 2026-12-20 02:30"], ...}`. `/healthz` stays open
+  stopped: the last good run ended 2026-12-20 02:31"], ...}`. `/healthz` stays open
   whatever login is set.
 - **Unhealthy is a mark.** Docker shows it and does nothing more; whatever restarts
   unhealthy containers on your host will restart this one. A restart forgets a pause, and it
