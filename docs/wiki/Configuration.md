@@ -203,6 +203,9 @@ goes in the same entry as its option: `--exclude=cache/`, `--bwlimit=20m`, `-T/t
 --no-group`: a destination user that is not root cannot set owners anyway. `preserve` keeps
 them for a root destination user. `fake-super` keeps them for any destination user, in an
 extended attribute; see [[Destinations]]. A folder's own `ownership:` wins over this one.
+When owners are kept for all folders, the Folders card says so once, above the table, and
+only a folder that differs has a badge, *owners kept* or *owners not kept*.
+
 `excludes` become `--exclude=` arguments; the defaults cover trash folders, OS metadata and
 Python virtualenvs.
 

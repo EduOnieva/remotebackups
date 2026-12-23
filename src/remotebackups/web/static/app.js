@@ -437,6 +437,13 @@ async function loadFolders() {
   catch (e) { report(e); }
 }
 
+// The note of a folder whose ownership is not the one for all folders: text, look and help
+const OWNERSHIP_NOTES = {
+  off: ["owners not kept", "muted", "This folder's own setting: in the backup its files belong to the destination's user"],
+  preserve: ["owners kept", "muted", "This folder's own setting: its files keep their owners in the backup, which needs root at the destination"],
+  "fake-super": ["owners kept", "muted", "This folder's own setting: owners are kept, using rsync's --fake-super option"],
+};
+
 function renderFolders() {
   const body = $("folders").querySelector("tbody");
   body.innerHTML = "";
@@ -470,23 +477,30 @@ function renderFolders() {
     name.title = `${f.source} \u2192 ${f.destination}`;
     tr.append(name, cell(f.source, "path wide-only"), cell(f.destination, "path wide-only"), chips, actions);
     tr.style.cursor = "default";
-    if (!f.enabled) chips.appendChild(badge("disabled", "muted"));
-    if (f.paused) chips.appendChild(badge("paused", "warn-text"));
-    if (!f.source_exists) chips.appendChild(badge("source missing", "bad"));
+    const note = (text, cls, help) => {
+      const chip = badge(text, cls);
+      chip.title = help;
+      chips.appendChild(chip);
+    };
+    if (!f.enabled) note("disabled", "muted", "No run copies this folder: it has enabled: false in config.yaml");
+    if (f.paused) note("paused", "warn-text", "No run copies this folder until you resume it or the container restarts");
+    if (!f.source_exists) note("source missing", "bad", "The source does not exist inside the container, so this folder cannot be copied: check its volume in the compose file");
     // Under the instance's lock no folder deletes; one line below says so instead of every row
-    if (!f.allow_delete && instanceDeletes) chips.appendChild(badge("no delete", "muted"));
-    if (f.mirror) {
-      const mirror = badge("mirror", "warn-text");
-      mirror.title = "Every run deletes from the backup what is gone from the source, the scheduled runs too";
-      chips.appendChild(mirror);
-    }
-    // Off is the default and says nothing; the other modes are worth seeing per folder
-    if (f.ownership !== "off") chips.appendChild(badge(`owners: ${f.ownership}`, "muted"));
+    if (!f.allow_delete && instanceDeletes) note("no delete", "muted", "Nothing is deleted from this folder's backup, not even by a run with --delete: it has allow_delete: false in config.yaml");
+    if (f.mirror) note("mirror", "warn-text", "Every run deletes from the backup what is gone from the source, the scheduled runs too");
+    // What holds for all folders is said once, above them; a row speaks up only when it differs
+    if (f.ownership_differs) note(...OWNERSHIP_NOTES[f.ownership]);
     body.appendChild(tr);
   }
   // A pause is forgotten at the next restart; say so where the switches are, and point at
   // the permanent switch, so a redeploy never surprises anyone
   $("folders-locked").hidden = instanceDeletes;
+  // Off is the default and says nothing
+  const ownership = folderList.find((f) => !f.ownership_differs)?.ownership ?? "off";
+  $("folders-owners").hidden = ownership === "off";
+  $("folders-owners").textContent = ownership === "fake-super"
+    ? "Owners are kept, using rsync's --fake-super option."
+    : "Owners are kept.";
   const paused = folderList.filter((f) => f.paused).length;
   const notice = $("folders-notice");
   notice.hidden = !paused;

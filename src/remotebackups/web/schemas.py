@@ -124,6 +124,8 @@ class FolderInfo(BaseModel):
     source_exists: bool
     # The folder's own ownership mode, else rsync.ownership: off, preserve or fake-super
     ownership: str
+    # True when that is not the mode of rsync.ownership, so the page marks the exceptions alone
+    ownership_differs: bool
 
 
 class FolderUpdate(BaseModel):

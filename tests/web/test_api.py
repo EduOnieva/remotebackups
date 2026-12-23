@@ -163,6 +163,7 @@ async def test_pause_needs_a_known_folder_that_the_file_enables(
         "mirror": False,
         "source_exists": False,
         "ownership": "off",
+        "ownership_differs": False,
     }
 
 
@@ -496,18 +497,27 @@ async def test_custom_css_and_js_are_loaded_only_when_present(
     assert "console.log" in js.text
 
 
-async def test_each_folder_reports_its_ownership_mode(
+async def test_each_folder_reports_its_ownership_mode_and_whether_it_differs(
     client: AsyncClient, harness: Harness
 ) -> None:
     docs, photos = harness.config.folders
+    music = FolderConfig(source="/data/music", destination="/mnt/backup/music")
     harness.config = harness.config.model_copy(
         update={
             "rsync": RsyncConfig(ownership=Ownership.PRESERVE),
-            "folders": [docs.model_copy(update={"ownership": Ownership.FAKE_SUPER}), photos],
+            "folders": [
+                docs.model_copy(update={"ownership": Ownership.FAKE_SUPER}),
+                photos.model_copy(update={"ownership": Ownership.PRESERVE}),
+                music,
+            ],
         }
     )
     folders = (await client.get("/api/folders")).json()
-    assert [f["ownership"] for f in folders] == ["fake-super", "preserve"]
+    assert [(f["ownership"], f["ownership_differs"]) for f in folders] == [
+        ("fake-super", True),
+        ("preserve", False),  # its own, and the same as for all
+        ("preserve", False),
+    ]
 
 
 async def test_a_test_message_is_sent_on_request(client: AsyncClient, harness: Harness) -> None:

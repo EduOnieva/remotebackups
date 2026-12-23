@@ -200,6 +200,7 @@ async def update_schedule(request: Request, body: ScheduleUpdate) -> ScheduleInf
 
 
 def _folder_info(folder: FolderConfig, paused: frozenset[str], config: Config) -> FolderInfo:
+    ownership = folder.ownership or config.rsync.ownership
     return FolderInfo(
         name=folder.name,
         source=folder.source,
@@ -210,7 +211,8 @@ def _folder_info(folder: FolderConfig, paused: frozenset[str], config: Config) -
         allow_delete=folder.allow_delete and config.allow_delete,
         mirror=folder.mirror,
         source_exists=_exists(folder.source),
-        ownership=(folder.ownership or config.rsync.ownership).value,
+        ownership=ownership.value,
+        ownership_differs=ownership is not config.rsync.ownership,
     )
 
 

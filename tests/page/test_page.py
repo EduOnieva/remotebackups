@@ -9,7 +9,7 @@ from pydantic import SecretStr
 
 from remotebackups.config import Config, ConfigError, EnvSettings, load_config
 from remotebackups.config.paused import Pauses
-from remotebackups.config.schema import NotifyConfig, Ownership
+from remotebackups.config.schema import FolderConfig, NotifyConfig, Ownership
 from remotebackups.paths import ConfigPaths
 from remotebackups.sync import RunOptions
 from remotebackups.sync.models import RsyncStats
@@ -210,17 +210,68 @@ def test_a_folder_paused_from_its_row(page: Page, server: str, harness: Harness)
     assert Pauses(harness.paths.pauses_file).read().folders == frozenset({"docs"})
 
 
-def test_a_folder_that_keeps_owners_says_so(page: Page, server: str, harness: Harness) -> None:
+@pytest.mark.parametrize(
+    ("for_all", "own", "above", "in_the_row"),
+    [
+        (Ownership.OFF, None, None, None),
+        (Ownership.OFF, Ownership.FAKE_SUPER, None, "owners kept"),
+        (Ownership.FAKE_SUPER, None, "Owners are kept, using rsync's --fake-super option.", None),
+        (Ownership.PRESERVE, Ownership.OFF, "Owners are kept.", "owners not kept"),
+    ],
+)
+def test_owners_that_are_kept_are_said_once_and_a_row_marks_only_a_difference(
+    page: Page,
+    server: str,
+    harness: Harness,
+    for_all: Ownership,
+    own: Ownership | None,
+    above: str | None,
+    in_the_row: str | None,
+) -> None:
     docs, photos = harness.config.folders
     harness.config = harness.config.model_copy(
-        update={"folders": [docs.model_copy(update={"ownership": Ownership.FAKE_SUPER}), photos]}
+        update={
+            "rsync": harness.config.rsync.model_copy(update={"ownership": for_all}),
+            "folders": [docs.model_copy(update={"ownership": own}), photos],
+        }
     )
     page.goto(server)
     page.locator("#folders-card summary").click()
 
     rows = page.locator("#folders tbody tr")
-    expect(rows.filter(has_text="docs")).to_contain_text("owners: fake-super")
-    expect(rows.filter(has_text="photos")).not_to_contain_text("owners:")
+    expect(rows).to_have_count(2)
+    expect(page.locator("#folders-owners")).to_be_visible(visible=above is not None)
+    if above is not None:
+        expect(page.locator("#folders-owners")).to_have_text(above)
+    badges = rows.locator(".badge", has_text="owners")
+    expect(badges).to_have_text([in_the_row] if in_the_row else [])
+    if in_the_row:
+        expect(rows.filter(has_text="docs")).to_contain_text(in_the_row)
+        expect(badges).to_have_attribute("title", re.compile("^This folder's own setting: "))
+
+
+def test_every_note_of_a_folder_has_a_help_text(page: Page, server: str, harness: Harness) -> None:
+    docs, photos = harness.config.folders
+    gone = FolderConfig(source="/data/gone", destination="/mnt/backup/gone", enabled=False)
+    harness.config = harness.config.model_copy(
+        update={
+            "folders": [
+                docs.model_copy(update={"mirror": True, "ownership": Ownership.PRESERVE}),
+                photos.model_copy(update={"allow_delete": False}),
+                gone,
+            ]
+        }
+    )
+    Pauses(harness.paths.pauses_file).set_folder("photos", paused=True)
+    page.goto(server)
+    page.locator("#folders-card summary").click()
+
+    notes = page.locator("#folders td.chips .badge")
+    expect(notes).to_have_text(
+        ["mirror", "owners kept", "paused", "no delete", "disabled", "source missing"]
+    )
+    for note in notes.all():
+        expect(note).to_have_attribute("title", re.compile(r"\w+ \w+ \w+"))
 
 
 def test_a_folder_that_mirrors_says_so(page: Page, server: str, harness: Harness) -> None:
