@@ -2,12 +2,13 @@
 
 import logging
 import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import PlainTextResponse, StreamingResponse
 
 from remotebackups.config import Config, ConfigError, FolderConfig
 from remotebackups.notify import NotifyError
@@ -231,6 +232,13 @@ async def start_run(request: Request, body: RunRequest | None = None) -> RunAcce
         raise HTTPException(400, str(exc)) from exc
     except ConfigError as exc:
         raise HTTPException(400, "configuration is invalid: " + "; ".join(exc.problems)) from exc
+    logger.info(
+        "Manual run %s started from the UI: delete=%s dry_run=%s folders=%s",
+        record.id,
+        body.delete,
+        body.dry_run,
+        ", ".join(body.folders) if body.folders else "all",
+    )
     return RunAccepted(run_id=record.id, state=RunState.RUNNING)
 
 
@@ -313,15 +321,23 @@ async def get_run_log(
 
 
 @router.get("/runs/{run_id}/log/download")
-async def download_run_log(request: Request, run_id: RunId) -> FileResponse:
-    """The whole log file, however large, as a download."""
+async def download_run_log(request: Request, run_id: RunId) -> StreamingResponse:
+    """The log file, however large, as a download; of a running log, what it holds by now."""
     svc = services(request)
     if svc.history.get(run_id) is None:
         raise HTTPException(404, f"run {run_id} not found")
     path = svc.history.log_path(run_id)
     if not path.exists():
         raise HTTPException(404, f"run {run_id} has no log")
-    return FileResponse(path, media_type="text/plain", filename=f"{run_id}.log")
+    size = path.stat().st_size
+    return StreamingResponse(
+        _first_bytes(path, size),
+        media_type="text/plain",
+        headers={
+            "Content-Length": str(size),
+            "Content-Disposition": f'attachment; filename="{run_id}.log"',
+        },
+    )
 
 
 @router.get("/runs/{run_id}/log/stream")
@@ -390,6 +406,18 @@ def _not_copied(svc: Services) -> int:
 
 def _exists(path: str) -> bool:
     return Path(path).is_dir()
+
+
+def _first_bytes(path: Path, size: int) -> Iterator[bytes]:
+    """The first `size` bytes of a file, piece by piece, and no more.
+
+    A running log grows while it is sent. FileResponse reads to the end of the file, so it
+    sends more than the length it has announced, and the server breaks the download off.
+    """
+    with path.open("rb") as handle:
+        while size > 0 and (data := handle.read(min(size, MAX_LOG_CHUNK))):
+            size -= len(data)
+            yield data
 
 
 def _read_chunk(path: Path, offset: int, max_bytes: int) -> tuple[bytes, int]:

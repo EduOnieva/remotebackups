@@ -166,6 +166,18 @@ The application itself logs to stderr: `docker logs remotebackups`. The compose 
 that at three files of 10 MB through Docker. The application's own messages are at `INFO`
 and above; `LOG_LEVEL=DEBUG` only adds the debug output of the libraries it uses.
 
+It has a line when a run starts and one when it ends. The end is a warning unless the run
+completed, and it names every folder that failed, with the reason:
+
+```
+2026-12-23 02:30:00,021 INFO    remotebackups.scheduler: Scheduled run 20261223T013000Z-ab12 started
+2026-12-23 02:52:45,399 WARNING remotebackups.app: Run 20261223T013000Z-ab12 finished: trigger=scheduled dry_run=False outcome=completed_with_errors ok=18 warned=0 failed=1 reason=photos: rsync exit 23: partial transfer due to error (see rsync's messages in the run's log)
+2026-12-23 08:14:09,870 INFO    remotebackups.web.api: Manual run 20261223T071409Z-cd34 started from the UI: delete=False dry_run=False folders=photos
+```
+
+A run that a crash or a kill cut off is named at the next start. A `run-once` is a process of
+its own: it reports on the terminal it was started from, and nothing of it is here.
+
 Each run has a record and a log under `/config/runs/`, `<id>.json` and `<id>.log`. The log
 holds the engine's own lines, timestamped and tagged `[INFO]`, `[WARN]`, `[ERROR]`, and the
 raw rsync output between them. Every line written while a folder is copied starts with that
@@ -180,7 +192,8 @@ documents | 2026-12-23 02:30:04 [INFO] Folder documents: done
 ```
 
 The UI loads the last 256 KiB of a big log and keeps 2,000
-lines on screen; the file name in the log title downloads the whole file. A single log is
+lines on screen; the file name in the log title downloads the whole file, or during a run
+what it holds by then. A single log is
 capped at `history.max_log_bytes` (50 MiB); past it rsync lines are counted, not stored.
 With `--info=progress2` or `--progress` among the rsync options, every update of the
 progress is a line of its own.

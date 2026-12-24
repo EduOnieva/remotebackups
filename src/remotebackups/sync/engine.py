@@ -309,7 +309,7 @@ class SyncEngine:
             result.status = FolderStatus.FAILED
             meaning = describe_exit(exit_code)
             if exit_code in PARTIAL_TRANSFER_CODES:
-                meaning += " (see the rsync messages above)"
+                meaning += " (see rsync's messages in the run's log)"
             result.message = f"rsync exit {exit_code}: {meaning}"
             log.event("ERROR", f"Folder {folder.name}: {result.message}")
 

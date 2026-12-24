@@ -285,6 +285,62 @@ async def test_a_failed_run_of_the_service_reaches_the_webhook(
     )
 
 
+async def test_the_containers_log_says_how_each_run_ended_and_why(
+    configured: Path,
+    paths: ConfigPaths,
+    fake_bin: FakeBinaries,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    app = Application(EnvSettings(), paths)
+    task = asyncio.create_task(app.run())
+    await wait_for(lambda: app.engine is not None)
+    engine = app.engine
+    assert engine is not None
+
+    async def run(trigger: RunTrigger, rsync_mode: str, dry_run: bool = False) -> str:
+        fake_bin.configure(rsync_mode=rsync_mode)
+        record = await engine.start(trigger, RunOptions(dry_run=dry_run))
+        await engine.wait()
+        return record.id
+
+    with caplog.at_level(logging.INFO, logger="remotebackups.app"):
+        good = await run(RunTrigger.SCHEDULED, "ok")
+        vanished = await run(RunTrigger.SCHEDULED, "exit:24")
+        broken = await run(RunTrigger.MANUAL, "exit:12", dry_run=True)
+        lock = try_run_lock(paths.runs_dir)
+        assert lock is not None
+        with lock:
+            never_began = await run(RunTrigger.SCHEDULED, "ok")
+    app.request_shutdown("test")
+    await task
+
+    ends = [(e.levelname, e.getMessage()) for e in caplog.records if " finished: " in e.message]
+    assert ends == [
+        (
+            "INFO",
+            f"Run {good} finished: trigger=scheduled dry_run=False outcome=completed "
+            "ok=1 warned=0 failed=0",
+        ),
+        (
+            "INFO",
+            f"Run {vanished} finished: trigger=scheduled dry_run=False outcome=completed "
+            "ok=0 warned=1 failed=0",
+        ),
+        (
+            "WARNING",
+            f"Run {broken} finished: trigger=manual dry_run=True outcome=failed "
+            "ok=0 warned=0 failed=1 reason=docs: rsync exit 12: error in rsync protocol data "
+            "stream",
+        ),
+        (
+            "WARNING",
+            f"Run {never_began} finished: trigger=scheduled dry_run=False outcome=failed "
+            "ok=0 warned=0 failed=0 reason=another process holds the run lock; is run-once "
+            "active?",
+        ),
+    ]
+
+
 async def test_no_check_while_the_tools_own_run_is_going(
     configured: Path, paths: ConfigPaths, fake_bin: FakeBinaries, tmp_path: Path
 ) -> None:

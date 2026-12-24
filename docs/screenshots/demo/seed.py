@@ -107,7 +107,7 @@ def make_run(started: datetime, trigger: RunTrigger, *, delete=False, dry_run=Fa
                                speedup=round(SIZES[name] / max(1, sent + files * 60), 2))
         res.finished_at = t2
         if exit_code:
-            res.status, res.message = FolderStatus.FAILED, "rsync exit 23: partial transfer due to error (see the rsync messages above)"
+            res.status, res.message = FolderStatus.FAILED, "rsync exit 23: partial transfer due to error (see rsync's messages in the run's log)"
             log.append(f"{name} | {t2:%Y-%m-%d %H:%M:%S} [ERROR] Folder {name}: {res.message}")
         else:
             res.status = FolderStatus.OK

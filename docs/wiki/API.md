@@ -35,7 +35,7 @@ curl -X POST -H 'Content-Type: application/json' http://remotebackups:8080/api/r
 | `GET /api/runs?limit=20&offset=0` | Run summaries, newest first, up to 500 a call. `offset` skips that many of the newest, and the header `X-Total-Count` says how many runs there are, so a caller can page; the answer stays a list |
 | `GET /api/runs/{id}` | One run with its per-folder results and rsync statistics |
 | `GET /api/runs/{id}/log` | The log as text. `offset` and `max_bytes` (up to 1 MiB) read a chunk; `tail` reads the last N bytes from a line start |
-| `GET /api/runs/{id}/log/download` | The whole log file as a download; 404 when the run has no log |
+| `GET /api/runs/{id}/log/download` | The whole log file as a download, during a run what it holds by then; 404 when the run has no log |
 | `GET /api/runs/{id}/log/stream` | The log as Server-Sent Events from byte `start`, live while the run is going |
 | `DELETE /api/runs` | Delete all history. 204, or 409 while a run is active |
 | `GET /api/settings` | With `WEB_EDIT_CONFIG=true`: `{"base", "values", "environment"}`. `values` holds every key of `config.yaml` with defaults filled in, `environment` the other home with secrets masked, `base` a fingerprint of the file. 404 with the switch off, 403 for the read-only token, 503 while the file is invalid |

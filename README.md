@@ -346,9 +346,9 @@ Linux host.
 
 ## Operations
 
-- **Logs.** The application logs to stderr (`docker logs remotebackups`); the compose files
-  rotate them through Docker. Run logs are files under `config/runs/`, one per run, deleted
-  after `history.keep_days`.
+- **Logs.** The application logs to stderr (`docker logs remotebackups`), with a line for the
+  start and the end of a run; the compose files rotate them through Docker. Run logs are files
+  under `config/runs/`, one per run, deleted after `history.keep_days`.
 - **State.** Everything is under `/config`: `config.yaml` (and `config.yaml.bak` once the
   page has saved the settings), `ssh/` (the pinned `known_hosts`), `runs/`, and the optional
   `custom.css` and `custom.js`. Back that folder up

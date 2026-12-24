@@ -211,7 +211,7 @@ async def test_partial_failure_is_completed_with_errors(
     assert docs.exit_code == 23
     assert (
         docs.message
-        == "rsync exit 23: partial transfer due to error (see the rsync messages above)"
+        == "rsync exit 23: partial transfer due to error (see rsync's messages in the run's log)"
     )
     assert docs.stats is not None and docs.stats.files_transferred == 3
     assert "[ERROR] Folder docs: rsync exit 23" in history.log_path(record.id).read_text()

@@ -1,6 +1,9 @@
+import logging
+
 import pytest
-from httpx import AsyncClient
+from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
+from starlette.types import Message, Receive, Scope, Send
 
 from remotebackups.config import ConfigError, FolderConfig
 from remotebackups.config.schema import NotifyConfig, Ownership, RsyncConfig
@@ -8,7 +11,8 @@ from remotebackups.notify import NotifyError
 from remotebackups.sync import FolderStatus, RunOutcome
 from remotebackups.truenas.models import AlertInfo, PoolInfo
 from remotebackups.truenas.service import TrueNASDetails
-from tests.fakes.web import Harness
+from remotebackups.web import create_app
+from tests.fakes.web import Harness, make_services
 
 
 async def test_status_when_idle_with_no_history(client: AsyncClient, harness: Harness) -> None:
@@ -178,6 +182,23 @@ async def test_start_run_accepted_then_conflict(client: AsyncClient, harness: Ha
     assert first.json()["run_id"] in second.json()["detail"]
 
 
+async def test_a_run_started_from_the_page_is_one_line_in_the_containers_log(
+    client: AsyncClient, harness: Harness, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.INFO, logger="remotebackups.web.api"):
+        whole = (await client.post("/api/runs")).json()["run_id"]
+        harness.engine.current = None
+        body = {"dry_run": True, "folders": ["docs"]}
+        one = (await client.post("/api/runs", json=body)).json()["run_id"]
+        assert (await client.post("/api/runs")).status_code == 409
+
+    ours = [e.getMessage() for e in caplog.records if e.name == "remotebackups.web.api"]
+    assert ours == [
+        f"Manual run {whole} started from the UI: delete=False dry_run=False folders=all",
+        f"Manual run {one} started from the UI: delete=False dry_run=True folders=docs",
+    ]
+
+
 async def test_start_run_without_body_uses_defaults(client: AsyncClient, harness: Harness) -> None:
     assert (await client.post("/api/runs")).status_code == 202
     assert harness.engine.starts[0].delete is False
@@ -305,16 +326,45 @@ async def test_log_tail_of_a_running_log_leaves_the_half_written_line_out(
     assert (await client.get(f"/api/runs/{run_id}/log?tail=10")).text == "x" * 10
 
 
-async def test_log_download_serves_the_whole_file(client: AsyncClient, harness: Harness) -> None:
+async def test_log_download_serves_the_whole_file(
+    client: AsyncClient, harness: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
     run = harness.finished_run()
+    monkeypatch.setattr("remotebackups.web.api.MAX_LOG_CHUNK", 7)  # a log of several pieces
 
     response = await client.get(f"/api/runs/{run.id}/log/download")
     assert response.status_code == 200
     assert response.text == "line one\nline two\n"
+    assert response.headers["content-length"] == "18"
     assert response.headers["content-type"].startswith("text/plain")
     assert f'filename="{run.id}.log"' in response.headers["content-disposition"]
 
     assert (await client.get("/api/runs/missing/log/download")).status_code == 404
+
+
+async def test_a_running_log_downloads_as_it_was_when_the_download_began(
+    client: AsyncClient, harness: Harness
+) -> None:
+    run_id = (await client.post("/api/runs")).json()["run_id"]
+    path = harness.history.log_path(run_id)
+    path.write_text("started\ncopying a\n")
+    app = create_app(make_services(harness))
+
+    async def while_rsync_writes(scope: Scope, receive: Receive, send: Send) -> None:
+        async def send_then_grow(message: Message) -> None:
+            await send(message)
+            if message["type"] == "http.response.start":  # the length is announced
+                with path.open("a") as log:
+                    log.write("copying b\n")
+
+        await app(scope, receive, send_then_grow)
+
+    transport = ASGITransport(app=while_rsync_writes)
+    async with AsyncClient(transport=transport, base_url="http://test") as http:
+        response = await http.get(f"/api/runs/{run_id}/log/download")
+
+    assert response.headers["content-length"] == "18"
+    assert response.text == "started\ncopying a\n", "one byte more and a real server breaks off"
 
 
 async def test_clear_history(client: AsyncClient, harness: Harness) -> None:

@@ -21,7 +21,16 @@ from remotebackups.config.paused import Pauses
 from remotebackups.notify import Notifier
 from remotebackups.paths import ConfigPaths
 from remotebackups.scheduler import CronScheduler
-from remotebackups.sync import RunHistory, SshSetup, SshSetupError, SyncEngine, try_run_lock
+from remotebackups.sync import (
+    FolderStatus,
+    RunHistory,
+    RunOutcome,
+    RunRecord,
+    SshSetup,
+    SshSetupError,
+    SyncEngine,
+    try_run_lock,
+)
 from remotebackups.truenas import TrueNASService
 from remotebackups.web import Services, create_app
 from remotebackups.web.oidc import SignInSettings
@@ -131,7 +140,7 @@ class Application:
             self.paths,
             self.history,
             self.clock,
-            on_finished=self.notifier.run_finished,
+            on_finished=self._run_finished,
         )
         self.scheduler = CronScheduler(self.load_config, self.tz, self.engine, self.clock)
         self.truenas = TrueNASService(self.load_config, self.clock)
@@ -159,6 +168,25 @@ class Application:
             self._shutdown_reason = reason
             logger.info("Shutdown requested: %s", reason)
             self._shutdown.set()
+
+    def _run_finished(self, record: RunRecord) -> None:
+        """The engine calls this for every run that ended. The run's own log is a file under
+        /config; whoever reads the container's log learns here how the run went, and why."""
+        why = [record.reason] if record.reason else []
+        why += [f"{f.name}: {f.message}" for f in record.folders if f.status is FolderStatus.FAILED]
+        logger.log(
+            logging.INFO if record.outcome is RunOutcome.COMPLETED else logging.WARNING,
+            "Run %s finished: trigger=%s dry_run=%s outcome=%s ok=%d warned=%d failed=%d%s",
+            record.id,
+            record.trigger.value,
+            record.dry_run,
+            record.outcome.value,
+            record.folders_ok,
+            record.folders_warned,
+            record.folders_failed,
+            " reason=" + "; ".join(why) if why else "",
+        )
+        self.notifier.run_finished(record)
 
     async def probe_remote(self) -> RemoteStatus:
         """Check the SSH login once and remember the result for the UI."""
