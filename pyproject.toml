@@ -17,15 +17,15 @@ classifiers = [
 ]
 dependencies = [
     "authlib==1.10.0",
-    "croniter==7.0.0",
-    "fastapi==0.166.0",
+    "croniter==8.0.0",
+    "fastapi==0.168.3",
     "httpx2==2.18.1",
     "itsdangerous==2.2.0",
     "jinja2==3.1.6",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
-    "pyyaml==6.0.4",
-    "uvicorn==0.56.0",
+    "pyyaml==6.0.5",
+    "uvicorn==0.58.0",
     "websocket-client==1.9.2",
 ]
 
@@ -38,18 +38,18 @@ remotebackups = "remotebackups.cli:main"
 [dependency-groups]
 dev = [
     "httpx==0.29.0",
-    "mypy==2.4.1",
+    "mypy==2.5.0",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "pytest-cov==7.1.0",
-    "ruff==0.17.6",
-    "types-croniter==6.2.4.20261122",
-    "types-pyyaml==6.0.12.20261206",
+    "ruff==0.17.8",
+    "types-croniter==8.0.0.20261217",
+    "types-pyyaml==6.0.12.20261217",
     "zizmor==1.33.1",
 ]
 # Browser tests of the page (make test-page); manylinux wheels only, so never in an Alpine image
 page = [
-    "playwright==1.65.3",
+    "playwright==1.66.0",
     "pytest-playwright==0.10.0",
 ]
 
