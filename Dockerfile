@@ -7,7 +7,7 @@
 # are stages so that Dependabot, which reads FROM lines, keeps tag and digest current.
 # uv from Docker Hub, not ghcr.io: same image, but Dependabot's cooldown needs a publication
 # date and only finds one there
-FROM astral/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
+FROM astral/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 FROM python:3.13.18-alpine3.25@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e AS base
 
 FROM base AS builder
