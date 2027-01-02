@@ -127,6 +127,12 @@ class Application:
             config.remote.host,
         )
 
+        if self.env.web_edit_without_login:
+            logger.warning(
+                "WEB_EDIT_WITHOUT_LOGIN is on: whoever reaches the page can change config.yaml, "
+                "which is worth a shell in this container"
+            )
+
         self.history = RunHistory(self.paths.runs_dir, self.clock)
         lock = try_run_lock(self.paths.runs_dir)
         if lock is None:
@@ -240,6 +246,7 @@ class Application:
                 if self.env.web_edit_config
                 else None
             ),
+            edit_without_login=self.env.web_edit_without_login,
         )
 
     async def _start_web(self) -> None:

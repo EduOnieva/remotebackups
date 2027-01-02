@@ -1,8 +1,9 @@
 """The settings as the page edits them: `GET` and `PUT /api/settings`.
 
 Only there when WEB_EDIT_CONFIG is on, and only for a person: one signed in through the
-provider, or one who holds WEB_TOKEN. The read-only token never gets here; the guard in
-web/auth.py stops it at its two paths. The checking and the writing are in config/editor.py.
+provider, or one who holds WEB_TOKEN; WEB_EDIT_WITHOUT_LOGIN lifts that. The read-only token
+never gets here; the guard in web/auth.py stops it at its two paths. The checking and the
+writing are in config/editor.py.
 """
 
 import asyncio
@@ -43,12 +44,15 @@ class SettingsSave(BaseModel):
 
 def _editor(request: Request) -> tuple[SettingsLike, str, str]:
     """The editor and who asks; 404 when the switch is off, 403 for anyone but a person."""
-    editor = services(request).settings
+    svc = services(request)
+    editor = svc.settings
     if editor is None:
         raise HTTPException(
             404, "the settings are not edited from the page: WEB_EDIT_CONFIG is off"
         )
     who = getattr(request.state, "signed_in", None)
+    if who is None and svc.edit_without_login:
+        return editor, "-", "no login"
     if who is None or who.via not in MAY_EDIT:
         raise HTTPException(403, "only a person who is signed in may see or change the settings")
     return editor, who.name or "-", who.via

@@ -75,3 +75,5 @@ class Services:
     started_at: datetime
     # The editor of config.yaml; None unless WEB_EDIT_CONFIG is on
     settings: SettingsLike | None = None
+    # WEB_EDIT_WITHOUT_LOGIN: the editor serves whoever reaches the page
+    edit_without_login: bool = False

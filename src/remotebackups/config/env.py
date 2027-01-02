@@ -108,8 +108,10 @@ class EnvSettings(BaseSettings):
     # Unset: a new key at every start, so a restart signs everyone out
     web_session_secret: SecretStr | None = None
     # The page may change config.yaml (config/editor.py). Off unless asked for, and only
-    # behind a login
+    # behind a login, unless the second switch says in so many words that none is wanted: a
+    # token's line that went missing must not open the editor
     web_edit_config: bool = False
+    web_edit_without_login: bool = False
     # The instance's lock on deleting: false means no run ever passes --delete. It lives here,
     # out of the page's reach, since the page may edit all of config.yaml (web/settings.py)
     allow_delete: bool = True
@@ -251,10 +253,18 @@ class EnvSettings(BaseSettings):
                 self.web_read_token.get_secret_value() == self.web_token.get_secret_value()
             ):
                 raise ValueError("WEB_READ_TOKEN must differ from WEB_TOKEN")
-        if self.web_edit_config and self.web_token is None and not given:
+        locked = self.web_token is not None or bool(given)
+        if self.web_edit_without_login and not self.web_edit_config:
+            raise ValueError("WEB_EDIT_WITHOUT_LOGIN does nothing without WEB_EDIT_CONFIG=true")
+        if self.web_edit_without_login and locked:
+            raise ValueError(
+                "WEB_EDIT_WITHOUT_LOGIN is set, and so is a login: take one of them out"
+            )
+        if self.web_edit_config and not locked and not self.web_edit_without_login:
             raise ValueError(
                 "WEB_EDIT_CONFIG needs a login: set WEB_TOKEN or the sign-in first. Without "
-                "one, whoever reaches the page could change what is copied, and where to"
+                "one, whoever reaches the page could change what is copied, and where to. If "
+                "that is what you want, set WEB_EDIT_WITHOUT_LOGIN=true"
             )
         return self
 

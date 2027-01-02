@@ -49,7 +49,8 @@ docker exec remotebackups remotebackups print-config --redact  # the file's part
 | `ALLOW_DELETE` | `true` | `false` locks the instance: it never deletes. The page has no `--delete` toggle, `run-once --delete` and a run with `"delete": true` are refused, and a folder with `mirror: true` is refused when the configuration is read |
 | `WEB_TOKEN` | | When set, the page and the API want this token; 16 characters or more. Prefer `FILE__WEB_TOKEN`. See [[Networking]] |
 | `WEB_READ_TOKEN` | | A token for a dashboard card: as a Bearer token it reads `GET /api/status` and `GET /api/pool_status` and nothing else. 16 characters or more, different from `WEB_TOKEN`, and only beside `WEB_TOKEN` or the sign-in. See [[Networking]] |
-| `WEB_EDIT_CONFIG` | `false` | `true`: the page may change `config.yaml`, the general settings and the folder entries. Only behind a login: it needs `WEB_TOKEN` or the sign-in, and the read-only token never edits. A save rewrites the file without its comments and keeps the file before it as `config.yaml.bak` |
+| `WEB_EDIT_CONFIG` | `false` | `true`: the page may change `config.yaml`, the general settings and the folder entries. It needs a login, `WEB_TOKEN` or the sign-in, or the next switch; the read-only token never edits. A save rewrites the file without its comments and keeps the file before it as `config.yaml.bak` |
+| `WEB_EDIT_WITHOUT_LOGIN` | `false` | `true`, beside `WEB_EDIT_CONFIG=true`: the page may change `config.yaml` with no login at all. A second switch on purpose, as an explicit safety check: editing is never open by accident. Refused when a login is set. Whoever reaches the page then has as much as a shell in the container ([[Networking]]) |
 | `OIDC_ISSUER` | | The sign-in provider's issuer address, exactly as its discovery document names it; for Authentik `https://<authentik>/application/o/<application slug>/`, with the slash at the end. Everything else is read from `<issuer>.well-known/openid-configuration`. See [[Networking]] |
 | `OIDC_CLIENT_ID` | | The client id the provider gave this application |
 | `OIDC_CLIENT_SECRET` | | Its client secret; pass it as `FILE__OIDC_CLIENT_SECRET` |
@@ -335,7 +336,9 @@ still are, and the run's detail says how many lines were dropped.
 ## Changing config.yaml from the page
 
 Off unless `WEB_EDIT_CONFIG=true` is set, and only behind a login: without `WEB_TOKEN` or
-the sign-in the container refuses to start with it. Then a person who is signed in, through
+the sign-in the container refuses to start with it. `WEB_EDIT_WITHOUT_LOGIN=true` lifts that,
+for a page that only you can reach. It is a switch of its own as an explicit safety check, so
+that editing is never open by accident; read [[Networking]] first. With a login, a person who is signed in, through
 the provider or with the token, can change the file from the page. The read-only token
 never can.
 

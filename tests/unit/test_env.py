@@ -223,6 +223,27 @@ def test_the_lock_on_deleting_is_open_unless_closed(monkeypatch: pytest.MonkeyPa
     assert EnvSettings().allow_delete is False
 
 
+def test_editing_without_a_login_takes_a_second_switch_and_no_login(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("WEB_EDIT_WITHOUT_LOGIN", "true")
+    with pytest.raises(ValidationError, match="does nothing without WEB_EDIT_CONFIG"):
+        EnvSettings()
+
+    monkeypatch.setenv("WEB_EDIT_CONFIG", "true")
+    assert EnvSettings().web_edit_without_login is True
+
+    monkeypatch.setenv("WEB_TOKEN", "correct-horse-battery-staple")
+    with pytest.raises(ValidationError, match="and so is a login"):
+        EnvSettings()
+
+    monkeypatch.delenv("WEB_TOKEN")
+    for name, value in SIGN_IN.items():
+        monkeypatch.setenv(name, value)
+    with pytest.raises(ValidationError, match="and so is a login"):
+        EnvSettings()
+
+
 def test_editing_from_the_page_needs_a_login(monkeypatch: pytest.MonkeyPatch) -> None:
     assert EnvSettings().web_edit_config is False
     monkeypatch.setenv("WEB_EDIT_CONFIG", "true")
@@ -305,6 +326,7 @@ def test_an_empty_variable_is_not_set(
         "WEB_READ_TOKEN",
         "WEB_SESSION_SECRET",
         "WEB_EDIT_CONFIG",
+        "WEB_EDIT_WITHOUT_LOGIN",
         "OIDC_ISSUER",
         "OIDC_CLIENT_ID",
         "OIDC_CLIENT_SECRET",

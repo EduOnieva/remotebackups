@@ -28,7 +28,7 @@ through Tailscale, or a machine on your LAN.
 - **Sign in with your own provider.** Optional: with an OpenID Connect provider such as
   Authentik set, the page sends you there to sign in and shows who is in. A read-only token
   lets a dashboard card read the status and nothing else.
-- **Settings from the browser.** Optional, and only behind a login: the page changes
+- **Settings from the browser.** Optional, and behind a login unless you say otherwise: the page changes
   `config.yaml`, the schedule, the rsync options and the folder entries, with the same check
   as at start. The file stays the one source, so it can still be edited by hand.
 - **Safe defaults.** Key authentication, host keys pinned on first use, rsync and ssh never
@@ -144,7 +144,7 @@ folder is paused; the button then reads **Resume**. The permanent switch stays i
 a pause is not what turned it off. Pausing is refused while a run is active, since it could only apply
 to the next one.
 
-With `WEB_EDIT_CONFIG=true` and a login set, the page also changes `config.yaml`. A
+With `WEB_EDIT_CONFIG=true` and a login set (or `WEB_EDIT_WITHOUT_LOGIN=true`), the page also changes `config.yaml`. A
 **Settings** card holds the schedule, the rsync options, the pool names, the instance's name,
 the look of the page and the history; the Folders card gets **Add folder**, and **Edit** and
 **Remove** on every row. A save is checked exactly like the file at start, and a file that
@@ -209,7 +209,8 @@ under Compose's `secrets:`.
 | `OIDC_GROUP` | | Only members of this group of the provider may enter |
 | `WEB_SESSION_SECRET` | | The key that signs the sign-in's cookie, 32 characters or more. Unset, a restart signs everyone out |
 | `WEB_READ_TOKEN` | | A second token for a dashboard card: it reads `/api/status` and `/api/pool_status` and nothing else |
-| `WEB_EDIT_CONFIG` | `false` | `true`: the page may change `config.yaml`, the general settings and the folder entries. Only behind a login: it needs `WEB_TOKEN` or the sign-in, and the read-only token never edits. A save rewrites the file without its comments and keeps the file before it as `config.yaml.bak` |
+| `WEB_EDIT_CONFIG` | `false` | `true`: the page may change `config.yaml`, the general settings and the folder entries. It needs a login, `WEB_TOKEN` or the sign-in, or the next switch; the read-only token never edits. A save rewrites the file without its comments and keeps the file before it as `config.yaml.bak` |
+| `WEB_EDIT_WITHOUT_LOGIN` | `false` | `true`, beside `WEB_EDIT_CONFIG=true`: the page may change `config.yaml` with no login at all. A second switch on purpose, as an explicit safety check: editing is never open by accident. Refused when a login is set. Whoever reaches the page then has as much as a shell in the container (the wiki's Networking page) |
 | `WEB_HOST` | every address | Only needed in a shared network namespace (the Tailscale sidecar, `network_mode: host`): the one address the UI listens on |
 | `WEB_PORT` | `8080` | Only needed when another service in the same network namespace uses 8080 |
 | `TZ` | `Etc/UTC` | Schedule and log timestamps |

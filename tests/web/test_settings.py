@@ -152,6 +152,36 @@ async def test_a_save_obeys_the_same_origin_guard(http: AsyncClient, paths: Conf
     assert paths.config_file.read_text() == FILE
 
 
+async def test_without_a_login_only_the_second_switch_opens_the_editor(
+    make_app: Callable[..., FastAPI],
+    harness: Harness,
+    paths: ConfigPaths,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    make_app()  # sets the editor up
+    app = create_app(make_services(harness))
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
+        assert (await http.get("/api/settings")).status_code == 403
+
+    harness.edit_without_login = True
+    app = create_app(make_services(harness))
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
+        assert "settings.js" in (await http.get("/")).text
+        loaded = (await http.get("/api/settings")).json()
+        assert loaded["environment"]["SSH_PASSWORD"] == "**********"
+        body = {"base": loaded["base"], "values": loaded["values"] | {"ui": {"clock": "12h"}}}
+
+        for hostile in ({"Origin": "https://evil.example"}, {"Sec-Fetch-Site": "cross-site"}):
+            refused = await http.put("/api/settings", headers=hostile, json=body)
+            assert refused.status_code == 403, "another site's page is still kept out"
+        assert paths.config_file.read_text() == FILE
+
+        with caplog.at_level(logging.INFO, logger="remotebackups.web.settings"):
+            assert (await http.put("/api/settings", json=body)).status_code == 200
+    assert "12h" in paths.config_file.read_text()
+    assert "Settings saved: user=- via=no login changed=ui.clock" in caplog.text
+
+
 async def test_with_the_switch_off_there_is_nothing_to_edit(
     make_app: Callable[..., FastAPI], paths: ConfigPaths
 ) -> None:

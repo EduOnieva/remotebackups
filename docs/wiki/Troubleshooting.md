@@ -329,7 +329,12 @@ Expected without `WEB_SESSION_SECRET`; see [[Networking]].
 
 **`environment: WEB_EDIT_CONFIG needs a login: set WEB_TOKEN or the sign-in first`** (exit 2)
 The page may not change `config.yaml` for whoever reaches it. Set `WEB_TOKEN`, or the four
-variables of the sign-in, or take `WEB_EDIT_CONFIG` out.
+variables of the sign-in, or take `WEB_EDIT_CONFIG` out. To edit with no login at all, set
+`WEB_EDIT_WITHOUT_LOGIN=true`, and read [[Networking]] about who can reach the page then.
+
+**`environment: WEB_EDIT_WITHOUT_LOGIN is set, and so is a login: take one of them out`** (exit 2)
+The two contradict each other. It is refused so that a login whose line goes missing one day
+does not leave the editor open.
 
 **`the settings were not saved: ...`** (422)
 The file the save would write is one the start would refuse. Each line names its key, as at

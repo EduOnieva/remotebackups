@@ -130,6 +130,7 @@ class Harness:
     copies_stopped: str | None = None
     # The editor of config.yaml; None is WEB_EDIT_CONFIG off
     settings: SettingsLike | None = None
+    edit_without_login: bool = False
     # Set to read the configuration from the file on every call, as the service does, so
     # what the editor writes is what the page then shows
     load: Callable[[], Config] | None = None
@@ -200,6 +201,7 @@ def make_services(harness: Harness) -> Services:
         version="2.0.0-test",
         started_at=harness.clock.now(),
         settings=harness.settings,
+        edit_without_login=harness.edit_without_login,
     )
 
 

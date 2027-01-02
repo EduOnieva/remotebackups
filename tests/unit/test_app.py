@@ -412,6 +412,25 @@ async def test_an_address_the_container_does_not_have_is_one_sentence(
         await Application(EnvSettings(), paths).run()
 
 
+async def test_editing_without_a_login_works_and_is_a_warning_at_every_start(
+    configured: Path,
+    paths: ConfigPaths,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setenv("WEB_EDIT_CONFIG", "true")
+    monkeypatch.setenv("WEB_EDIT_WITHOUT_LOGIN", "true")
+    app = Application(EnvSettings(), paths)
+    task = asyncio.create_task(app.run())
+    await wait_for(lambda: app.web_port is not None)
+    async with AsyncClient(base_url=f"http://127.0.0.1:{app.web_port}") as http:
+        assert (await http.get("/api/settings")).status_code == 200
+    app.request_shutdown("test")
+    await task
+    [line] = [e for e in caplog.records if "WEB_EDIT_WITHOUT_LOGIN is on" in e.getMessage()]
+    assert line.levelname == "WARNING"
+
+
 async def test_busy_web_port_is_one_sentence_and_a_clean_exit(
     configured: Path,
     paths: ConfigPaths,

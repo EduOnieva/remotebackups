@@ -83,7 +83,8 @@ login page:
 With `WEB_EDIT_CONFIG=true` the page can also change `config.yaml` ([[Configuration]]), and
 then a login is worth much more: whoever holds it can point a folder entry at any path the
 container can read, and with `mirror: true` can replace what a destination folder holds.
-It is off unless switched on, and refused without a login. The destination, its keys and
+It is off unless switched on, and refused without a login unless
+`WEB_EDIT_WITHOUT_LOGIN=true` is set too. The destination, its keys and
 the webhook live in the environment, which the page cannot change, and `ALLOW_DELETE=false`,
 also there, stops every deletion the tool itself would make.
 
@@ -93,6 +94,18 @@ setting should: `--files-from=` with the key's path makes a dry run print the ke
 into the run's log, and `--rsync-path=` runs a command on the destination. So count a login
 that may edit as a shell in the container, and give it only to people who could have that.
 A destination key limited with `rrsync` ([[Destinations]]) still holds against the second.
+
+**Editing without a login takes two switches, on purpose.** `WEB_EDIT_CONFIG=true` alone does
+not start without a login. `WEB_EDIT_WITHOUT_LOGIN=true` is an explicit safety check: with it
+you say that you know the page has no login and want it to edit all the same. So nobody gets
+there by accident, for example when the line of the token goes missing.
+
+It gives that shell to every device and every container that
+reaches the page. Use it only where nothing but your own devices does, as on a tailnet. And
+your own browser is a way in too: a hostile web site can point its own name at your page's
+address (DNS rebinding) and then speak to the page as if it were part of it. So reach the
+page through a proxy that answers to its own host name only, and do not publish the
+container's port beside it. The container logs a warning at every start while this is on.
 
 ## Signing in with an OpenID Connect provider
 
